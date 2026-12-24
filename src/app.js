@@ -10,6 +10,9 @@ import guideRoutes from './routes/guideRoutes.js'
 
 const app = express();
 
+// Render sits in front of the app, so read the visitor's address from its header.
+app.set('trust proxy', 1);
+
 app.use(helmet());
 app.use(cors());
 app.use(express.json());

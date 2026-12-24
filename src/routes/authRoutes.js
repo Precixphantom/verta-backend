@@ -1,6 +1,7 @@
 import express from 'express';
 import { signup, login, getMe } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { loginLimiter } from '../middleware/loginLimiter.js';
 
 const router = express.Router();
 
@@ -8,7 +9,7 @@ const router = express.Router();
 router.post('/signup', signup);
 
 // POST /api/auth/login
-router.post('/login', login);
+router.post('/login', loginLimiter, login); // limiter runs first
 
 // GET /api/auth/me
 // Requires Authorization: Bearer <token>
