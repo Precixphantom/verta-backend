@@ -22,6 +22,7 @@ export const getCourseById = async (req, res) => {
   }
 };
 
+
 // GET /api/courses/:id/universities
 // Optional query param: ?type=Federal | State | Private
 export const getUniversitiesByCourse = async (req, res) => {
@@ -36,8 +37,13 @@ export const getUniversitiesByCourse = async (req, res) => {
         u.state,
         u.type,
         u.accreditation_status,
-        cu.utme_cutoff,
-        cu.post_utme_cutoff
+        cu.localized_course_name,
+        cu.duration_years,
+        cu.aggregate_cutoff,
+        cu.cutoff_session,
+        cu.cutoff_source_url,
+        cu.cutoff_updated_at,
+        cu.cutoff_status
       FROM universities u
       JOIN course_university cu ON u.id = cu.university_id
       WHERE cu.course_id = $1
@@ -50,7 +56,7 @@ export const getUniversitiesByCourse = async (req, res) => {
       params.push(type);
     }
 
-    query += ` ORDER BY cu.utme_cutoff DESC`;
+    query += ` ORDER BY cu.aggregate_cutoff DESC NULLS LAST, u.name`;
 
     const result = await pool.query(query, params);
 
@@ -60,7 +66,7 @@ export const getUniversitiesByCourse = async (req, res) => {
 
     const universities = result.rows.map(u => ({
       ...u,
-      post_utme_cutoff: parseFloat(u.post_utme_cutoff)
+      aggregate_cutoff: u.aggregate_cutoff === null ? null : parseFloat(u.aggregate_cutoff)
     }));
 
     res.status(200).json({
@@ -71,7 +77,7 @@ export const getUniversitiesByCourse = async (req, res) => {
     });
 
   } catch (error) {
-    console.error('getUniversitiesByCourse error:', error.message);
+    console.error('getUniversitiesByCourse error:', error);
     res.status(500).json({ message: 'Something went wrong' });
   }
 };
