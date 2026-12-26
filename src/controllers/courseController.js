@@ -1,5 +1,22 @@
 import pool from '../config/db.js';
 
+// GET /api/courses
+// Returns every course, in alphabetical order, for the course list page.
+export const getCourses = async (req, res) => {
+  try {
+    // Only the fields the list needs, so the reply stays small.
+    const result = await pool.query(
+      'SELECT id, name, primary_track, description FROM courses ORDER BY name'
+    );
+
+    res.status(200).json({ count: result.rows.length, courses: result.rows });
+
+  } catch (error) {
+    console.error('getCourses error:', error.message);
+    res.status(500).json({ message: 'Something went wrong' });
+  }
+};
+
 // GET /api/courses/:id
 export const getCourseById = async (req, res) => {
   try {
