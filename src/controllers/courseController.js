@@ -46,7 +46,9 @@ export const getUniversitiesByCourse = async (req, res) => {
   try {
     const { id } = req.params;
     const { type } = req.query;
-
+    
+    // Only show pairs that are switched on. Hidden pairs (is_offered = FALSE) are ones we could not confirm.
+    
     let query = `
       SELECT 
         u.id,
@@ -64,6 +66,7 @@ export const getUniversitiesByCourse = async (req, res) => {
       FROM universities u
       JOIN course_university cu ON u.id = cu.university_id
       WHERE cu.course_id = $1
+        AND cu.is_offered = TRUE
     `;
 
     const params = [id];

@@ -42,6 +42,7 @@ export const chat = async (req, res) => {
       FROM courses c
       JOIN course_university cu ON c.id = cu.course_id
       JOIN universities u ON u.id = cu.university_id
+      WHERE cu.is_offered = TRUE
       ORDER BY c.name ASC, cu.utme_cutoff DESC
     `);
 
@@ -80,9 +81,9 @@ export const chat = async (req, res) => {
         `Course: ${course}`,
         `JAMB Combination: ${data.jamb_combination}`,
         `O-Level Requirements: ${data.olevel_requirements || 'not specified'}`,
-        `Salary Range (NGN): ${data.salary_range}`,
+                `Salary Range (NGN): ${data.salary_range || 'not specified'}`, // empty means no figure, so never print null
         `Salary Range (USD): ${data.usd_salary_range || 'not specified'}`,
-        `Career Paths: ${data.career_paths}`,
+                `Career Paths: ${data.career_paths || 'not specified'}`, // empty means no list, so never print null
         `Industry Verticals: ${data.industry_verticals || 'not specified'}`,
         `Universities offering this course:`,
         data.universities.map(u => `  - ${u}`).join('\n')
