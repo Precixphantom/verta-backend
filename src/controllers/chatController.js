@@ -34,16 +34,18 @@ export const chat = async (req, res) => {
         c.industry_verticals,
         u.name AS university_name,
         u.state,
-        u.type,
-        cu.utme_cutoff,
-        cu.post_utme_cutoff,
+        u.type, 
+        cu.aggregate_cutoff,
+        cu.cutoff_session,
+        cu.cutoff_status,
+        to_char(cu.cutoff_updated_at, 'YYYY-MM-DD') AS cutoff_date,
         cu.duration_years,
         cu.localized_course_name
       FROM courses c
       JOIN course_university cu ON c.id = cu.course_id
       JOIN universities u ON u.id = cu.university_id
       WHERE cu.is_offered = TRUE
-      ORDER BY c.name ASC, cu.utme_cutoff DESC
+            ORDER BY c.name ASC, cu.aggregate_cutoff DESC NULLS LAST, u.name ASC
     `);
 
     // Group rows by course so Olu sees: course, then its universities, then details.
@@ -61,10 +63,11 @@ export const chat = async (req, res) => {
         };
       }
 
-      // Cutoffs are not sourced yet for any row. Say so plainly instead of printing null.
-      const cutoffText = row.utme_cutoff
-        ? `UTME: ${row.utme_cutoff}, Post-UTME: ${row.post_utme_cutoff}%`
-        : `UTME/Post-UTME cutoff: not yet available`;
+            // Only a cutoff that a person checked against the school's official page (approved) is shown as a number.
+      // Everything else says "not verified yet" so Olu never invents a number or prints null.
+      const cutoffText = row.cutoff_status === 'approved' && row.aggregate_cutoff !== null
+        ? `merit cutoff ${parseFloat(row.aggregate_cutoff)} out of 100 for the ${row.cutoff_session} session (from the school's official page, checked ${row.cutoff_date})`
+        : `cutoff: not verified yet`;
 
       const durationText = row.duration_years ? `${row.duration_years}-year program` : '';
       const localizedText = row.localized_course_name && row.localized_course_name !== row.course_name
@@ -102,9 +105,11 @@ If a student asks about a course or university not in the database, tell them yo
 Never guess or make up scores, combinations, salaries, or university names.
 
 [ADMISSIONS LOGIC]
-- JAMB scores are out of 400. Post-UTME scores are percentages out of 100.
-- A student is competitive ONLY if their scores meet or exceed BOTH the utme_cutoff AND post_utme_cutoff for their chosen school.
-- Some entries say cutoff data is "not yet available." If a student asks about their chances at one of these, tell them honestly that cutoff data for that school isn't in the system yet, do not invent a number or estimate one.
+- JAMB UTME scores are out of 400. Each university also sets its own Post-UTME rules.
+- A cutoff in the database is ONE aggregate score out of 100 for one course at one school in one session. It is the merit cutoff only. Students from a school's catchment areas or special categories may face a different cutoff that is not in the database, so always call it the merit cutoff.
+- How the aggregate is calculated can differ between schools. Never work out, convert or estimate a student's aggregate score, and never say a student will or will not get in. If a student gives you their scores, explain the cutoff, say you cannot calculate their aggregate, and tell them to check how the school calculates it.
+- Whenever you quote a cutoff, say it is the merit cutoff, give the session, and tell the student to confirm it on the school's official admission page because cutoffs change every year.
+- Some entries say "cutoff: not verified yet." Tell the student honestly that a verified cutoff for that school is not in the system yet. Do not invent or estimate a number.
 - When a university offers a course under a different local name (shown in parentheses), mention that name specifically if the student is asking about JAMB registration for that school.
 - Requirements can differ slightly between universities, so remind students to confirm with their chosen school and the current JAMB brochure before registering.
 
