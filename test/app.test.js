@@ -28,7 +28,7 @@ before(async () => {
   await memory.exec(`
     CREATE TABLE users (id SERIAL PRIMARY KEY, full_name VARCHAR(150), email VARCHAR(150) UNIQUE, password_hash TEXT,
       level VARCHAR(10), department VARCHAR(20), assessment_locked BOOLEAN DEFAULT false, science_score DECIMAL(5,2),
-      commercial_score DECIMAL(5,2), arts_score DECIMAL(5,2), recommended_track VARCHAR(20), terms_accepted_at TIMESTAMPTZ);
+      commercial_score DECIMAL(5,2), arts_score DECIMAL(5,2), recommended_track VARCHAR(20), terms_accepted_at TIMESTAMPTZ, is_reviewer BOOLEAN DEFAULT false);
     CREATE TABLE courses (id SERIAL PRIMARY KEY, name TEXT, description TEXT, primary_track VARCHAR(20));
     CREATE TABLE interest_items (id SERIAL PRIMARY KEY, code VARCHAR(20) UNIQUE, level VARCHAR(10), status VARCHAR(10) DEFAULT 'live',
       track VARCHAR(20), item_text TEXT, display_order INT);

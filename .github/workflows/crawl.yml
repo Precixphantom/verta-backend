@@ -1,9 +1,15 @@
-name: Weekly cutoff crawl
+name: Cutoff crawl
 
 on:
   schedule:
-    - cron: '0 6 * * 1'
-  workflow_dispatch:
+    - cron: '0 6 * * 1'        # every Monday, 7 AM Nigeria time
+    - cron: '0 6 * 7-11 4'     # and every Thursday in admission season (July to November)
+  workflow_dispatch:           # the "Run workflow" button on GitHub
+
+permissions:
+  contents: read
+
+concurrency: cutoff-crawl      # never two at the same time
 
 jobs:
   crawl:

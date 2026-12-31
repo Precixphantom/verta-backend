@@ -1,40 +1,32 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
+// src/crawler/crawlAll.js
+// Reads every source in sources.js, one after the other. GitHub runs this on a schedule.
+//
+// PRACTICE (needs no database, saves nothing): node src/crawler/crawlAll.js --practice
+// REAL:                                         node src/crawler/crawlAll.js
 
-const run = promisify(execFile);
-const folder = path.dirname(fileURLToPath(import.meta.url));
+import pool from '../config/db.js';
+import { crawlSource, readSource } from './crawl.js';
+import { SOURCES } from './sources.js';
 
-const SCRIPTS = ['crawlUI.js', 'crawlUNILAG.js'];
-const PAUSE_MS = 30 * 1000;
+const practice = process.argv.includes('--practice');
+let failed = 0;
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const crawlAll = async () => {
-  let failures = 0;
-
-  for (const script of SCRIPTS) {
-    console.log('Running', script);
-
+for (const source of SOURCES) {
+  if (practice) {
     try {
-      const { stdout } = await run('node', [path.join(folder, script)], {
-        timeout: 5 * 60 * 1000
-      });
-      console.log(stdout.trim());
+      const marks = await readSource(source);
+      console.log(`${source.key}: ${marks.length} marks, for example`, marks.slice(0, 3));
     } catch (error) {
-      failures++;
-      const details = (error.stdout || '') + (error.stderr || '');
-      console.error(script, 'failed:', details.trim() || error.message);
+      failed += 1;
+      console.error(`${source.key}: FAILED. ${error.message}`);
     }
-
-    if (script !== SCRIPTS[SCRIPTS.length - 1]) {
-      await wait(PAUSE_MS);
-    }
+  } else {
+    const run = await crawlSource(source);
+    if (!run.ok) failed += 1;
+    console.log(`${run.source}: ${run.ok ? `${run.found} marks read, ${run.added} new` : 'FAILED'}${run.message ? `. ${run.message}` : ''}`);
   }
+}
 
-  console.log('Finished. Scripts that failed:', failures);
-  process.exit(failures > 0 ? 1 : 0);
-};
-
-crawlAll();
+console.log(`Finished. ${SOURCES.length - failed} of ${SOURCES.length} sources worked.`);
+await pool.end();
+process.exitCode = failed ? 1 : 0; // a red cross on GitHub when any source failed

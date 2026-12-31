@@ -130,7 +130,8 @@ export const getMe = async (req, res) => {
         const result = await pool.query(
       // department added so the frontend knows which tab an SSS student starts on
       `SELECT id, full_name, email, level, department, assessment_locked,
-              science_score, commercial_score, arts_score, recommended_track
+              science_score, commercial_score, arts_score, recommended_track,
+              is_reviewer -- shows the review link on the Account page
        FROM users WHERE id = $1`,
       [req.userId] // the id comes from the verified token, never from the request body
     );

@@ -62,7 +62,14 @@ export const getUniversitiesByCourse = async (req, res) => {
         cu.cutoff_session,
         cu.cutoff_source_url,
         cu.cutoff_updated_at,
-        cu.cutoff_status
+        cu.cutoff_status,
+        -- JAMB and post-UTME marks. Without a session they are old placeholder numbers, so they are left out.
+        CASE WHEN cu.utme_session IS NOT NULL THEN cu.utme_cutoff END AS utme_cutoff,
+        CASE WHEN cu.utme_session IS NOT NULL THEN cu.post_utme_cutoff::float END AS post_utme_cutoff,
+        cu.utme_session,
+        cu.utme_source_url,
+        cu.utme_updated_at,
+        cu.utme_is_general
       FROM universities u
       JOIN course_university cu ON u.id = cu.university_id
       WHERE cu.course_id = $1

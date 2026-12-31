@@ -7,6 +7,7 @@ import chatRoutes from './routes/chatRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import trackRoutes from './routes/trackRoutes.js'
 import guideRoutes from './routes/guideRoutes.js'
+import reviewRoutes from './routes/reviewRoutes.js';
 
 const app = express();
 
@@ -34,6 +35,10 @@ app.use('/api/courses', courseRoutes);
 
 // track routes
 app.use('/api/tracks', trackRoutes);
+
+// Cut-off review page, for approved team members only.
+// It must stay above the guide routes, which also start with /api.
+app.use('/api/review', reviewRoutes);
 
 // guide routes
 app.use('/api', guideRoutes);
