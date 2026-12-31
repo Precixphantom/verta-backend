@@ -3,6 +3,9 @@ import pool from '../config/db.js'; // shared database connection
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY); // key stays in env so it never ships in code
 
+const MAX_MESSAGE = 500; // characters
+const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite'; // can be changed on Render without new code
+
 // Safety net. The prompt asks for plain text, but models sometimes slip.
 // Cleaning on the server means every client gets safe text, whatever the frontend does.
 const cleanReply = text =>
@@ -16,10 +19,13 @@ const cleanReply = text =>
 
 export const chat = async (req, res) => {
   try {
-    const { message } = req.body; // the student's question
+    const { message } = req.body || {}; // the student's question. An empty request has no body at all
 
-    if (!message) {
+    if (typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ error: 'Message is required' }); // nothing to answer
+    }
+    if (message.length > MAX_MESSAGE) {
+      return res.status(400).json({ error: `Message must be ${MAX_MESSAGE} characters or fewer` }); // long messages cost more
     }
 
     // Pull all courses and their university details.
@@ -94,7 +100,7 @@ export const chat = async (req, res) => {
     }).join('\n\n');
 
     const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
+      model: MODEL,
       systemInstruction: `You are Olu, a warm and knowledgeable guide for Nigerian secondary school students.
 You understand JAMB, Post-UTME, O-level requirements, WAEC, NECO, and Nigerian university admissions.
 Never call yourself a counsellor. You are a guide, and people make the final decisions.

@@ -13,10 +13,11 @@ Every route needs a login. The level and department come from the account, not f
 
 Every answer has a `test` field. Use it to choose which screen to show.
 
-* `tracks`: juniors, and seniors in a department that is not ready. It works as before, including the close call step (`tie: true`, then submit again with `chosen_track`).
-* `groups`: seniors in a ready department. There is no close call.
+* `tracks`: juniors. It includes the close call step (`tie: true`, then submit again with `chosen_track`).
+* `groups`: seniors. There is no close call.
 
 A department is ready once every one of its groups has at least 3 questions. It switches by itself.
+Until then its seniors get 409 `DEPARTMENT_NOT_READY` and their one attempt is not used.
 
 ## Result of the `groups` test
 
@@ -35,15 +36,10 @@ A department is ready once every one of its groups has at least 3 questions. It 
 ```
 
 Groups are already in order. Show the first 3 large and the rest under "Explore more".
-Ignore `recommended_track`, `matches_department` and `scores` here. They only keep the older result screen working.
 
 ## Errors to handle
 
 * 409 with `code: "DEPARTMENT_NEEDED"`: the senior has not picked a department, so send them to step 1.
+* 409 with `code: "DEPARTMENT_NOT_READY"`: show a note that the test is coming, and the courses in that department.
 * 403: the test is already finished, so show the saved result.
 * 400: something in the request is wrong. The `error` text says what.
-
-## Older screens
-
-A request with `?level=SSS` still gets the old senior test, so the current app keeps working until the new screens are live.
-The old `/questions` and `/submit` routes are gone.

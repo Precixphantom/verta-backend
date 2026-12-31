@@ -4,10 +4,11 @@ import {
 } from '../services/groupTest.js';
 
 // Students rate activities from 1 to 5. There are two tests:
-//   'tracks': juniors, and seniors whose department is not ready. Compares the three
-//             departments. Each is scored on its own from 0 to 100, so the three
-//             scores do NOT have to add up to 100.
-//   'groups': seniors in a ready department. Ranks the course groups inside it.
+//   'tracks': juniors only. Compares the three departments. Each is scored on its
+//             own from 0 to 100, so the three scores do NOT have to add up to 100.
+//   'groups': seniors only. Ranks the course groups inside their own department.
+// A senior whose department is not complete yet waits. They never get another test,
+// so their one attempt is not used up.
 // The level and department always come from the account, not from the request.
 
 const TRACKS = ['Science', 'Commercial', 'Arts'];
@@ -15,6 +16,13 @@ const TRACKS = ['Science', 'Commercial', 'Arts'];
 // PLACEHOLDER, not validated: tracks less than this many points below the
 // best score count as a close call, and the student chooses. Adjust after the pilot.
 const CLOSE_MARGIN = 5;
+
+// Sent to a senior whose department does not have enough questions yet.
+const notReady = (res, department) => res.status(409).json({
+  code: 'DEPARTMENT_NOT_READY',
+  department,
+  error: `The ${department} test is not ready yet`,
+});
 
 // Both tests use the same 1 to 5 scale.
 const SCALE = { min: 1, max: 5, low_label: 'Not for me', high_label: 'Love it' };
@@ -49,8 +57,6 @@ export const setDepartment = async (req, res) => {
 };
 
 // GET /api/aptitude/items
-// The older screens send ?level=SSS and cannot show ranked groups, so a request with a
-// level always gets the old test. The new screens leave the level out.
 export const getInterestItems = async (req, res) => {
   try {
     const user = (await pool.query(
@@ -58,30 +64,28 @@ export const getInterestItems = async (req, res) => {
     )).rows[0];
     if (!user) return res.status(404).json({ error: 'User not found' });
 
-    const oldScreen = req.query.level !== undefined;
     const level = user.level || req.query.level; // very old accounts may have no level saved
 
     if (!level || !['JSS', 'SSS'].includes(level)) {
       return res.status(400).json({ error: 'Level must be JSS or SSS' });
     }
 
-    if (level === 'SSS' && !oldScreen) {
+    if (level === 'SSS') {
       if (!user.department) {
         return res.status(409).json({ code: 'DEPARTMENT_NEEDED', error: 'Choose your department first' });
       }
       const groups = await getReadyGroups(user.department);
-      if (groups) {
-        const items = mixItems(groups);
-        return res.status(200).json({
-          test: 'groups',
-          level,
-          department: user.department,
-          count: items.length,
-          scale: SCALE,
-          sections: [{ track: user.department, items }] // same shape as the old test
-        });
-      }
-      // Not ready yet, so carry on to the old test below.
+      if (!groups) return notReady(res, user.department);
+
+      const items = mixItems(groups);
+      return res.status(200).json({
+        test: 'groups',
+        level,
+        department: user.department,
+        count: items.length,
+        scale: SCALE,
+        sections: [{ track: user.department, items }] // same shape as the junior test
+      });
     }
 
     const result = await pool.query(
@@ -121,15 +125,13 @@ export const getInterestItems = async (req, res) => {
 // Body:
 // {
 //   "ratings": [{ "item_id": 1, "rating": 4 }, ...],
-//   "department": "Science" | "Commercial" | "Arts",   optional, old senior test only
-//   "chosen_track": "Science" | "Commercial" | "Arts"   'tracks' test only, on the
+//   "chosen_track": "Science" | "Commercial" | "Arts"   juniors only, on the
 //                                                        SECOND call, for a close call
 // }
-// The questions that were rated tell us which test the student took.
 export const submitInterest = async (req, res) => {
   try {
     const userId = req.userId;
-    const { ratings, chosen_track, department } = req.body || {}; // an empty request has no body at all
+    const { ratings, chosen_track } = req.body || {}; // an empty request has no body at all
 
     // Step 1: early exit if already locked. The real guard is in Step 7.
     const userResult = await pool.query(
@@ -166,33 +168,30 @@ export const submitInterest = async (req, res) => {
       return res.status(400).json({ error: 'Each rating needs an item_id and a whole number rating from 1 to 5' });
     }
 
-    if (department !== undefined && department !== null && !TRACKS.includes(department)) {
-      return res.status(400).json({ error: 'Department must be Science, Commercial or Arts' });
-    }
-
-    // New senior test. If any rated question belongs to a group of the student's department,
-    // this is the new test. Otherwise carry on with the old one.
+    // Seniors finish here. Nothing below this block is for them.
     if (level === 'SSS') {
-      const accountDepartment = userResult.rows[0].department;
-      const groups = await getReadyGroups(accountDepartment);
-      const groupIds = new Set((groups || []).flatMap((g) => g.items.map((i) => i.id)));
-      const ratedIds = new Set(ratings.map((r) => r.item_id));
-
-      if ([...ratedIds].some((id) => groupIds.has(id))) {
-        if (ratedIds.size !== ratings.length) {
-          return res.status(400).json({ error: 'Each item can only be rated once' });
-        }
-        if (ratedIds.size !== groupIds.size || [...ratedIds].some((id) => !groupIds.has(id))) {
-          return res.status(400).json({ error: 'Rate every item for your department' });
-        }
-
-        const saved = await saveGroupResult(userId, accountDepartment, rankGroups(groups, ratings));
-        if (!saved) {
-          return res.status(403).json({ error: 'This account has already completed the assessment' });
-        }
-        // Read it back, so this answer and GET /result can never differ.
-        return res.status(200).json({ tie: false, ...(await getGroupResult(userId, accountDepartment)) });
+      const { department } = userResult.rows[0];
+      if (!department) {
+        return res.status(409).json({ code: 'DEPARTMENT_NEEDED', error: 'Choose your department first' });
       }
+      const groups = await getReadyGroups(department);
+      if (!groups) return notReady(res, department);
+
+      const groupIds = new Set(groups.flatMap((g) => g.items.map((i) => i.id)));
+      const ratedIds = new Set(ratings.map((r) => r.item_id));
+      if (ratedIds.size !== ratings.length) {
+        return res.status(400).json({ error: 'Each item can only be rated once' });
+      }
+      if (ratedIds.size !== groupIds.size || [...ratedIds].some((id) => !groupIds.has(id))) {
+        return res.status(400).json({ error: 'Rate every item for your department' });
+      }
+
+      const saved = await saveGroupResult(userId, department, rankGroups(groups, ratings));
+      if (!saved) {
+        return res.status(403).json({ error: 'This account has already completed the assessment' });
+      }
+      // Read it back, so this answer and GET /result can never differ.
+      return res.status(200).json({ tie: false, ...(await getGroupResult(userId, department)) });
     }
 
     // Step 3: roll call. Every item for this level answered exactly once.
@@ -246,12 +245,6 @@ export const submitInterest = async (req, res) => {
     if (contenders.length > 1) {
       // Close call. Ask the student to choose. Do NOT lock the account yet.
       if (!chosen_track) {
-        if (level === 'SSS' && department) {
-    await pool.query(
-      'UPDATE users SET department = $1 WHERE id = $2 AND assessment_locked = false',
-      [department, userId]
-    );
-  }
         return res.status(200).json({
           tie: true,
           tied_tracks: contenders,
@@ -279,32 +272,19 @@ export const submitInterest = async (req, res) => {
     );
 
     // Step 7: atomic lock. Check and update in one step.
-    const departmentToStore =
-  level === 'SSS' ? (department || userResult.rows[0].department || null) : null;
-
     const lockResult = await pool.query(
       `UPDATE users
        SET assessment_locked = true,
            science_score = $1,
            commercial_score = $2,
            arts_score = $3,
-           recommended_track = $4,
-           department = COALESCE($6::varchar, department)
+           recommended_track = $4
        WHERE id = $5 AND assessment_locked = false`,
-      [scores.Science, scores.Commercial, scores.Arts, finalTrack, userId, departmentToStore]
+      [scores.Science, scores.Commercial, scores.Arts, finalTrack, userId]
     );
 
     if (lockResult.rowCount === 0) {
       return res.status(403).json({ error: 'This account has already completed the assessment' });
-    }
-
-    const matchesDepartment = departmentToStore ? departmentToStore === finalTrack : null;
-
-    let message = `Your strongest interest area is ${finalTrack}.`;
-    if (matchesDepartment === true) {
-      message += ' This lines up with your department. Here are courses to explore.';
-    } else if (matchesDepartment === false) {
-      message += ` Your department is ${departmentToStore}. Many courses connect both areas, so explore the matches below.`;
     }
 
     res.status(200).json({
@@ -312,10 +292,10 @@ export const submitInterest = async (req, res) => {
       test: 'tracks',
       recommended_track: finalTrack,
       scores,
-      department: departmentToStore,
-      matches_department: matchesDepartment,
+      department: null, // juniors have no department yet
+      matches_department: null,
       top_matches: coursesResult.rows,
-      message
+      message: `Your strongest interest area is ${finalTrack}.`
     });
 
   } catch (error) {

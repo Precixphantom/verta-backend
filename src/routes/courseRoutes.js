@@ -3,6 +3,12 @@ import { getCourses, getCourseById, getUniversitiesByCourse } from '../controlle
 
 const router = express.Router();
 
+// A course id must be a whole number that fits in the database. Anything else cannot exist.
+router.param('id', (req, res, next, id) => {
+  if (!/^\d{1,9}$/.test(id)) return res.status(404).json({ message: 'Course not found' });
+  next();
+});
+
 // GET /api/courses
 // Returns all courses for the list page
 router.get('/', getCourses);

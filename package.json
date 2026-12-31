@@ -2,7 +2,7 @@
   "name": "verta-backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "type": "module",
   "engines": {
     "node": "22.x"
@@ -11,10 +11,9 @@
     "dev": "nodemon server.js",
     "start": "node server.js",
     "migrate": "node src/config/migrate.js",
-    "seed:jss": "node src/config/seed.js",
-    "seed:courses": "node src/config/seedCourses.js",
-    "seed:universities": "node src/config/seedUniversities.js",
-    "seed:sss": "node src/config/seedSSS.js"
+    "reset-password": "node scripts/resetPassword.js",
+    "load-questions": "node src/config/loadQuestions.js",
+    "test": "node --test \"test/*.test.js\""
   },
   "keywords": [],
   "author": "",
@@ -33,6 +32,7 @@
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "nodemon": "^3.1.14"
   }
 }

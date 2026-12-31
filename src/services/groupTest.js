@@ -11,7 +11,7 @@ export const DEPARTMENTS = ['Science', 'Commercial', 'Arts'];
 const MIN_PER_GROUP = 3;
 
 // Reads a department's groups with their questions, in the fixed display order.
-// Returns null while the department is not ready, so the caller uses the old test instead.
+// Returns null while the department is not ready, so the caller asks the student to wait.
 // Nobody has to switch a department on: loading the missing questions is enough.
 export const getReadyGroups = async (department) => {
   if (!DEPARTMENTS.includes(department)) return null; // no department picked yet
@@ -123,10 +123,5 @@ export const getGroupResult = async (userId, department) => {
     department,
     groups: rows.map((g) => ({ ...g, score: Number(g.score) })), // Postgres sends decimals as text
     message: `These are the areas in ${department} to explore, starting with the ones you enjoy most.`,
-    // The three fields below only stop the older result screen from breaking.
-    // They are not a recommendation. Remove them once the new screen is live.
-    recommended_track: department,
-    matches_department: true,
-    scores: {},
   };
 };

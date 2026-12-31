@@ -41,4 +41,18 @@ app.use('/api', guideRoutes);
 // Olu chatbot route
 app.use('/api/chat', chatRoutes);
 
+// No route matched. Answer in JSON, like every other route.
+app.use((req, res) => {
+    res.status(404).json({ error: 'Not found' });
+});
+
+// Express sends broken requests here, for example JSON that cannot be read.
+// All four arguments are needed: that is how Express knows this handles errors.
+app.use((error, req, res, next) => {
+    if (res.headersSent) return next(error);
+    const status = error.status >= 400 && error.status < 500 ? error.status : 500;
+    if (status === 500) console.error('Unhandled error:', error.message);
+    res.status(status).json({ error: status === 500 ? 'Internal server error' : 'The request could not be read' });
+});
+
 export default app;
