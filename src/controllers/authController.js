@@ -13,6 +13,14 @@ const signToken = (user) => {
 // Turns what was typed into one standard form: no outer spaces, all lowercase.
 const cleanEmail = (email) => String(email).trim().toLowerCase();
 
+// Checks a password someone wants to start using. Returns what is wrong with it, or null if it is fine.
+// The password scrambler (bcrypt) ignores anything after 72 bytes.
+const passwordProblem = (password) => {
+  if (password.length < 8) return 'Password must be at least 8 characters';
+  if (Buffer.byteLength(password) > 72) return 'Password is too long';
+  return null;
+};
+
 // POST /api/auth/signup
 export const signup = async (req, res) => {
   try {
@@ -36,14 +44,8 @@ export const signup = async (req, res) => {
       return res.status(400).json({ message: 'level must be JSS or SSS' });
     }
 
-    if (password.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters' });
-    }
-
-    // The password scrambler (bcrypt) ignores anything after 72 bytes.
-    if (Buffer.byteLength(password) > 72) {
-      return res.status(400).json({ message: 'Password is too long' });
-    }
+    const problem = passwordProblem(password);
+    if (problem) return res.status(400).json({ message: problem });
 
     if (accept_terms !== true) {
       return res.status(400).json({ message: 'You must accept the Terms and Privacy Policy' });
@@ -144,6 +146,56 @@ export const getMe = async (req, res) => {
 
   } catch (error) {
     console.error('getMe error:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// PATCH /api/auth/me
+// Body: { "full_name": "Ada Obi" }. The name is the only thing a student can change here.
+export const updateMe = async (req, res) => {
+  try {
+    const { full_name } = req.body || {};
+    const name = typeof full_name === 'string' ? full_name.trim() : '';
+    if (!name) return res.status(400).json({ message: 'Please enter your name' });
+    if (name.length > 150) return res.status(400).json({ message: 'Name must be 150 characters or fewer' });
+
+    const { rows } = await pool.query(
+      'UPDATE users SET full_name = $1 WHERE id = $2 RETURNING id, full_name', [name, req.userId]
+    );
+    if (rows.length === 0) return res.status(404).json({ message: 'User not found' });
+    res.status(200).json({ user: rows[0] });
+
+  } catch (error) {
+    console.error('updateMe error:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// POST /api/auth/password
+// Body: { "current_password": "...", "new_password": "..." }
+// The current password is asked for, so a phone left open cannot be used to take the account.
+export const changePassword = async (req, res) => {
+  try {
+    const { current_password, new_password } = req.body || {};
+    if (typeof current_password !== 'string' || typeof new_password !== 'string' || !current_password) {
+      return res.status(400).json({ message: 'current_password and new_password are required' });
+    }
+    const problem = passwordProblem(new_password);
+    if (problem) return res.status(400).json({ message: problem });
+
+    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.userId]);
+    if (rows.length === 0) return res.status(404).json({ message: 'User not found' });
+
+    // 400 and not 401: the app reads 401 as "your login has ended" and would log the student out.
+    if (!(await bcrypt.compare(current_password, rows[0].password_hash))) {
+      return res.status(400).json({ code: 'WRONG_PASSWORD', message: 'Your current password is not right' });
+    }
+
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(new_password, 10), req.userId]);
+    res.status(200).json({ message: 'Password changed' });
+
+  } catch (error) {
+    console.error('changePassword error:', error.message);
     res.status(500).json({ message: 'Server error' });
   }
 };

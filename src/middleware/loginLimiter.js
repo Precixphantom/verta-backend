@@ -15,6 +15,16 @@ export const loginLimiter = rateLimit({
   message: { message: 'Too many failed attempts. Please wait 15 minutes and try again.' },
 });
 
+// Stops someone guessing the current password on a phone that was left logged in.
+// This runs after requireAuth, so req.userId is always there.
+export const passwordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `student:${req.userId}`,
+  message: { message: 'Too many failed attempts. Please wait 15 minutes and try again.' },
+});
+
 // Slows down bots that create accounts. Counted per network and set high,
 // because a whole school can share one internet address.
 export const signupLimiter = rateLimit({

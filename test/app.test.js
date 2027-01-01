@@ -61,9 +61,9 @@ async function addQuestion(code, department, group, text, order) {
   await query('INSERT INTO interest_item_groups VALUES ($1, $2)', [item.id, g.id]);
 }
 
-async function call(path, { token, body, raw } = {}) {
+async function call(path, { token, body, raw, method } = {}) {
   const res = await fetch(base + path, {
-    method: body !== undefined || raw !== undefined ? 'POST' : 'GET',
+    method: method ?? (body !== undefined || raw !== undefined ? 'POST' : 'GET'),
     headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) },
     body: raw ?? (body && JSON.stringify(body)),
   });
@@ -178,4 +178,37 @@ test('Olu needs a login, a real message, a short message, and stops at the daily
   for (let i = 0; i < 18; i += 1) await call('/chat', { token, body: {} });
   assert.equal((await call('/chat', { token, body: {} })).status, 429);
   assert.equal((await call('/chat', { token: await student('JSS'), body: {} })).status, 400); // another student is not affected
+});
+
+test('a student can change their own name, and nothing else through that route', async () => {
+  const token = await student('JSS');
+  const other = await student('JSS');
+  const change = (body) => call('/auth/me', { token, method: 'PATCH', body });
+  assert.equal((await change({ full_name: '  Ada Okafor ', level: 'SSS', is_reviewer: true })).data.user.full_name, 'Ada Okafor');
+  const { user } = (await call('/auth/me', { token })).data;
+  assert.deepEqual([user.full_name, user.level, user.is_reviewer], ['Ada Okafor', 'JSS', false]);
+  assert.equal((await call('/auth/me', { token: other })).data.user.full_name, 'Ada Obi');
+  for (const full_name of ['   ', 5, undefined, 'a'.repeat(151)]) assert.equal((await change({ full_name })).status, 400);
+  assert.equal((await call('/auth/me', { method: 'PATCH', body: { full_name: 'X' } })).status, 401);
+});
+
+test('a password change needs the current password, then only the new one works', async () => {
+  const token = await student('JSS');
+  const { email } = (await call('/auth/me', { token })).data.user;
+  const change = (current_password, new_password) => call('/auth/password', { token, body: { current_password, new_password } });
+  const login = async (password) => (await call('/auth/login', { body: { email, password } })).status;
+
+  const wrong = await change('not-my-password', 'new-password1');
+  assert.deepEqual([wrong.status, wrong.data.code], [400, 'WRONG_PASSWORD']); // 401 would log the student out
+  assert.equal((await change('password123', 'short')).status, 400);
+  assert.equal((await change('password123', 'a'.repeat(73))).status, 400);
+  assert.equal((await call('/auth/password', { body: {} })).status, 401);
+  assert.equal(await login('password123'), 200); // nothing changed yet
+
+  assert.equal((await change('password123', 'new-password1')).status, 200);
+  assert.equal(await login('password123'), 401);
+  assert.equal(await login('new-password1'), 200);
+
+  for (let i = 0; i < 8; i += 1) await change('guess', 'new-password2'); // with the 3 failed tries above, that is over 10
+  assert.equal((await change('new-password1', 'new-password2')).status, 429);
 });
