@@ -15,6 +15,7 @@ const { default: pool } = await import('../src/config/db.js');
 const { default: app } = await import('../src/app.js');
 const { QUESTIONS } = await import('../src/config/maryQuestions.js');
 const { resetEmail } = await import('../src/services/resetEmail.js');
+const { PHASE8_SQL } = await import('../src/config/migrate_phase8.js');
 const LATER = new Set(Array.from({ length: 9 }, (_, i) => `SSS-SCI-${16 + i}`)); // SSS-SCI-16 to SSS-SCI-24
 
 const memory = new PGlite();
@@ -44,6 +45,7 @@ before(async () => {
     INSERT INTO interest_items (level, track, item_text, display_order)
       SELECT 'SSS', (ARRAY['Science','Commercial','Arts'])[1 + n % 3], 'OLD ' || n, n FROM generate_series(1, 24) n;
   `);
+  await memory.exec(PHASE8_SQL);
   let order = 0;
   // Mary's last 9 Science questions are held back, so a test below can watch Science open.
   for (const [code, department, group, text] of QUESTIONS.filter((q) => !LATER.has(q[0]))) await addQuestion(code, department, group, text, order += 1);

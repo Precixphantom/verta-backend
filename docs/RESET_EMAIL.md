@@ -1,4 +1,6 @@
-# Password reset emails
+# Verta's emails
+
+Password resets and the two emails to parents all go out this way.
 
 Emails are sent by a small script inside a Gmail account, because Render's free plan blocks normal email sending.
 Google allows about 100 emails a day from a free Gmail account.
@@ -35,11 +37,11 @@ function doPost(e) {
 
 If you change the script, use **Deploy**, **Manage deployments**, and the pencil to publish a **New version**. That keeps the same address.
 
-The words of the email are in `src/services/resetEmail.js`, so changing them does not need a new script.
+The words are in `src/services/resetEmail.js` and `src/services/parentEmails.js`, so changing them does not need a new script.
 
 ## If emails stop
 
-Look in Render's logs for `Reset email not sent`.
+Look in Render's logs for `Reset email not sent`, `Parent email not sent` or `Code email not sent`.
 
 * `wrong secret`: the two secrets are not the same.
 * `did not answer in JSON`: **Who has access** is not **Anyone**, or the address is wrong.

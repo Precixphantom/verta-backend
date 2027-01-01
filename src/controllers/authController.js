@@ -1,15 +1,15 @@
 import pool from '../config/db.js';
 import bcrypt from 'bcryptjs';
 import { passwordMark, signToken } from '../services/loginToken.js';
-import { mailIsReady, readResetToken, sendResetMail } from '../services/resetMail.js';
+import { ADULT_AGE, PRIVACY_VERSIONS, birthDateIsRequired } from '../config/privacy.js';
+import { ageFrom } from '../services/birthDate.js';
+import { mailIsReady } from '../services/mail.js';
+import { readResetToken, sendResetMail } from '../services/resetMail.js';
+import { deleteStudent } from '../services/students.js';
+import { answer, fail, transaction } from '../services/transaction.js';
+import { cleanEmail, hasHidden, isEmail } from '../services/typed.js';
+import { badCode, findCode } from './consentController.js';
 
-// Turns what was typed into one standard form: no outer spaces, all lowercase.
-const cleanEmail = (email) => String(email).trim().toLowerCase();
-
-// Hidden characters, such as a null or a line break. The database refuses some of them.
-const hasHidden = (text) => /\p{Cc}/u.test(text);
-// The same check as the sign up page: something@something.something, with no spaces.
-const isEmail = (address) => !hasHidden(address) && /^\S+@\S+\.\S+$/.test(address);
 const HIDDEN_NAME = 'Your name has a hidden character in it. Please delete it and type your name again';
 
 // Checks a password someone wants to start using. Returns what is wrong with it, or null if it is fine.
@@ -20,10 +20,22 @@ const passwordProblem = (password) => {
   return null;
 };
 
+// Checks the date of birth and the Privacy page version. Returns { adult }, or { problem } to send back.
+// adult is null for the old sign up page, which asks for neither.
+const ageCheck = ({ date_of_birth, privacy_version }) => {
+  if (date_of_birth === undefined && !birthDateIsRequired()) return { adult: null };
+  if (date_of_birth === undefined) return { problem: [400, 'NEEDS_BIRTH_DATE', 'Verta has a new sign up page. Please refresh this page and start again'] };
+  const age = ageFrom(date_of_birth);
+  if (age === null) return { problem: [400, 'BAD_BIRTH_DATE', 'Please check your date of birth'] };
+  if (!PRIVACY_VERSIONS.includes(privacy_version)) return { problem: [400, 'OLD_PAGE', 'Our Privacy page has changed. Please refresh this page and start again'] };
+  return { adult: age >= ADULT_AGE };
+};
+
 // POST /api/auth/signup
+// A student under 18 must also send consent_code, from their parent or their school.
 export const signup = async (req, res) => {
   try {
-    const { full_name, email, password, level, accept_terms } = req.body || {};
+    const { full_name, email, password, level, accept_terms, date_of_birth, privacy_version, consent_code } = req.body || {};
 
     // Every text field must really be text, and not empty.
     const isText = (value) => typeof value === 'string' && value.trim() !== '';
@@ -56,6 +68,12 @@ export const signup = async (req, res) => {
       return res.status(400).json({ message: 'You must accept the Terms and Privacy Policy' });
     }
 
+    const { adult, problem: ageProblem } = ageCheck(req.body);
+    if (ageProblem) return res.status(ageProblem[0]).json({ code: ageProblem[1], message: ageProblem[2] });
+    if (adult === false && !consent_code) {
+      return res.status(403).json({ code: 'NEEDS_CONSENT', message: 'A parent or guardian must agree first, because you are under 18' });
+    }
+
     const existing = await pool.query('SELECT id FROM users WHERE LOWER(email) = $1', [address]);
     if (existing.rows.length > 0) {
       return res.status(409).json({ message: 'An account with this email already exists' });
@@ -64,18 +82,29 @@ export const signup = async (req, res) => {
     const password_hash = await bcrypt.hash(password, 10);
 
     // NOW() saves the moment the student agreed to the Terms.
-    const result = await pool.query(
-      `INSERT INTO users (full_name, email, password_hash, level, terms_accepted_at)
-       VALUES ($1, $2, $3, $4, NOW())
-       RETURNING id, full_name, email, level, assessment_locked`,
-      [name, address, password_hash, level]
-    );
-
-    const user = result.rows[0];
+    // The account and the used code are saved together, so a code can never make two accounts.
+    const user = await transaction(async (db) => {
+      const consent = adult === false ? await findCode(consent_code, db) : null;
+      if (adult === false && !consent) throw badCode();
+      const { rows } = await db.query(
+        `INSERT INTO users (full_name, email, password_hash, level, terms_accepted_at, date_of_birth, privacy_version)
+         VALUES ($1, $2, $3, $4, NOW(), $5, $6)
+         RETURNING id, full_name, email, level, assessment_locked`,
+        [name, address, password_hash, level, date_of_birth ?? null, adult === null ? null : privacy_version]
+      );
+      if (consent) {
+        const { rowCount } = await db.query(
+          `UPDATE consents SET user_id = $1, used_at = NOW(), privacy_version = COALESCE(privacy_version, $2)
+           WHERE id = $3 AND user_id IS NULL`, [rows[0].id, privacy_version, consent.id]);
+        if (rowCount === 0) throw badCode(); // someone else used it a split second ago
+      }
+      return rows[0];
+    });
 
     res.status(201).json({ message: 'Account created', token: signToken({ ...user, password_hash }), user });
 
   } catch (error) {
+    if (error.expected) return res.status(error.status).json({ code: error.code, message: error.message });
     // 23505 means the email was taken a split second ago.
     if (error.code === '23505') {
       return res.status(409).json({ message: 'An account with this email already exists' });
@@ -141,7 +170,7 @@ export const getMe = async (req, res) => {
       // department added so the frontend knows which tab an SSS student starts on
       `SELECT id, full_name, email, level, department, assessment_locked,
               science_score, commercial_score, arts_score, recommended_track,
-              is_reviewer -- shows the review link on the Account page
+              is_reviewer, is_team -- show the team links in Settings
        FROM users WHERE id = $1`,
       [req.userId] // the id comes from the verified token, never from the request body
     );
@@ -179,6 +208,18 @@ export const updateMe = async (req, res) => {
     res.status(500).json({ message: 'Server error' });
   }
 };
+
+// POST /api/auth/delete
+// Body: { "password": "..." }. Deletes the account, the result and any parent's permission, for good.
+export const deleteMe = answer(async (req) => {
+  const { password } = req.body || {};
+  if (typeof password !== 'string' || !password) throw fail(400, 'WRONG_PASSWORD', 'Type your password to delete your account');
+  const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.userId]);
+  // 400 and not 401, for the same reason as changePassword below.
+  if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) throw fail(400, 'WRONG_PASSWORD', 'Your password is not right');
+  if (!(await transaction((db) => deleteStudent(db, req.userId)))) throw fail(403, 'TEAM_ACCOUNT', 'A Verta team account cannot be deleted here');
+  return { message: 'Account deleted' };
+});
 
 // POST /api/auth/password
 // Body: { "current_password": "...", "new_password": "..." }

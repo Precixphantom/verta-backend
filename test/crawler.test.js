@@ -12,6 +12,7 @@ process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot conne
 const { default: pool } = await import('../src/config/db.js');
 const { default: app } = await import('../src/app.js');
 const { PHASE7_SQL } = await import('../src/config/migrate_phase7.js');
+const { PHASE8_SQL } = await import('../src/config/migrate_phase8.js');
 const { crawlSource, currentSession } = await import('../src/crawler/crawl.js');
 const { parseAAU, parseMinimum, parseUI, parseUNILAG } = await import('../src/crawler/parsers.js');
 const { clean, matcher } = await import('../src/crawler/matchCourse.js');
@@ -56,6 +57,7 @@ before(async () => {
   `);
   await memory.exec(PHASE7_SQL);
   await memory.exec(PHASE7_SQL); // running it twice is safe
+  await memory.exec(PHASE8_SQL);
   await memory.exec('UPDATE users SET is_reviewer = TRUE WHERE id = 1');
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;

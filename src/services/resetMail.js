@@ -1,19 +1,12 @@
 import jwt from 'jsonwebtoken';
 import { passwordMark } from './loginToken.js';
+import { sendMail, siteFor } from './mail.js';
 import { resetEmail } from './resetEmail.js';
 
-// Sends the "forgot my password" email through a small Google Apps Script in Verta's Gmail.
-// Render's free plan blocks normal email sending, but it allows this, because it is a web request.
-// The script itself, and how to set it up, are in docs/RESET_EMAIL.md.
-// Render > Environment needs: RESET_MAIL_URL and RESET_MAIL_SECRET.
-
-// A link may only ever open one of our own sites. The first one is used if the request came from anywhere else.
-const SITES = ['https://verta-vee.vercel.app', 'https://vertapreview.vercel.app', 'http://localhost:5173'];
+// The "forgot my password" link. The email itself goes out through mail.js.
 
 // A different key from the login one, so a reset link can never be used as a login, or a login as a reset link.
 const key = () => `${process.env.JWT_SECRET}:reset`;
-
-export const mailIsReady = () => Boolean(process.env.RESET_MAIL_URL && process.env.RESET_MAIL_SECRET);
 
 // The link works for 1 hour. It also holds the password mark, so it stops working once the password changes.
 export const resetToken = (user) => jwt.sign({ id: user.id, pw: passwordMark(user) }, key(), { expiresIn: '1h' });
@@ -24,19 +17,7 @@ export const readResetToken = (token) => {
 };
 
 export async function sendResetMail(user, origin) {
-  const site = SITES.includes(origin) ? origin : SITES[0];
   // After the # the browser keeps the code to itself, so it never lands in a server's log.
-  const link = `${site}/reset-password#${resetToken(user)}`;
-  const res = await fetch(process.env.RESET_MAIL_URL, {
-    method: 'POST',
-    signal: AbortSignal.timeout(20000),
-    body: JSON.stringify({
-      secret: process.env.RESET_MAIL_SECRET,
-      to: user.email,
-      ...resetEmail(user.full_name, link),
-    }),
-  });
-  // Apps Script answers 200 even when it fails, so read what it says. An HTML page here means it is not set to "Anyone".
-  const answer = await res.json().catch(() => ({ error: 'the script did not answer in JSON' }));
-  if (!answer.sent) throw new Error(`Reset email not sent: ${answer.error}`);
+  const link = `${siteFor(origin)}/reset-password#${resetToken(user)}`;
+  await sendMail('Reset', user.email, resetEmail(user.full_name, link));
 }

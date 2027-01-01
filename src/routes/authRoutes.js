@@ -1,5 +1,5 @@
 import express from 'express';
-import { signup, login, getMe, updateMe, changePassword, forgotPassword, resetPassword } from '../controllers/authController.js';
+import { signup, login, getMe, updateMe, deleteMe, changePassword, forgotPassword, resetPassword } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { forgotLimiter, loginLimiter, passwordLimiter, signupLimiter } from '../middleware/loginLimiter.js';
 
@@ -17,6 +17,9 @@ router.get('/me', requireAuth, getMe);
 
 // PATCH /api/auth/me
 router.patch('/me', requireAuth, updateMe);
+
+// POST /api/auth/delete
+router.post('/delete', requireAuth, passwordLimiter, deleteMe); // limiter needs req.userId
 
 // POST /api/auth/password
 router.post('/password', requireAuth, passwordLimiter, changePassword); // limiter needs req.userId

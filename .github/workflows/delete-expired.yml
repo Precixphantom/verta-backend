@@ -1,0 +1,23 @@
+name: Delete expired parent requests
+
+on:
+  schedule:
+    - cron: '20 2 * * *'       # every day, 3:20 AM Nigeria time
+  workflow_dispatch:           # the "Run workflow" button on GitHub
+
+permissions:
+  contents: read
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: node scripts/deleteExpired.js
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}

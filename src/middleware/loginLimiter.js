@@ -33,6 +33,25 @@ export const forgotLimiter = [
   rateLimit({ ...oneHour, limit: 3, keyGenerator: (req) => `email:${String(req.body?.email || '').trim().toLowerCase()}` }),
 ];
 
+// A parent gets at most 3 emails a day because of these requests, whoever asks, and one network can ask 30 times an hour.
+export const askLimiter = [
+  rateLimit({ ...oneHour, limit: 30 }),
+  rateLimit({
+    windowMs: 24 * 60 * 60 * 1000, limit: 3,
+    skipFailedRequests: true, // a typing mistake, or an email that did not go out, is not counted
+    keyGenerator: (req) => `parent:${String(req.body?.parent_email || '').trim().toLowerCase()}`,
+    message: { code: 'ALREADY_ASKED', message: 'We have already written to this email today. Ask your parent or guardian to check their spam folder.' },
+  }),
+];
+
+// Stops someone guessing codes. Only wrong codes count, and a school can share one network.
+export const codeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  skipSuccessfulRequests: true,
+  message: { message: 'Too many wrong codes from this network. Please wait 15 minutes and try again.' },
+});
+
 // Slows down bots that create accounts. Counted per network and set high,
 // because a whole school can share one internet address.
 export const signupLimiter = rateLimit({

@@ -49,3 +49,16 @@ export const requireReviewer = async (req, res, next) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 };
+
+// Protects the parent permission page, which shows parents' names and emails. Runs after requireAuth.
+export const requireTeam = async (req, res, next) => {
+  try {
+    const { rows } = await pool.query('SELECT email, is_team FROM users WHERE id = $1', [req.userId]);
+    if (!rows[0]?.is_team) return res.status(403).json({ code: 'NOT_ON_TEAM', message: 'This page is only for the Verta team' });
+    req.teamEmail = rows[0].email; // saved with every school code
+    next();
+  } catch (error) {
+    console.error('requireTeam error:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};

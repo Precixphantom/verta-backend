@@ -8,6 +8,8 @@ import authRoutes from './routes/authRoutes.js';
 import trackRoutes from './routes/trackRoutes.js'
 import guideRoutes from './routes/guideRoutes.js'
 import reviewRoutes from './routes/reviewRoutes.js';
+import consentRoutes from './routes/consentRoutes.js';
+import teamRoutes from './routes/teamRoutes.js';
 
 const app = express();
 
@@ -39,6 +41,10 @@ app.use('/api/tracks', trackRoutes);
 // Cut-off review page, for approved team members only.
 // It must stay above the guide routes, which also start with /api.
 app.use('/api/review', reviewRoutes);
+
+// Parents agreeing, and the team page with school codes. These must stay above the guide routes too.
+app.use('/api/consent', consentRoutes);
+app.use('/api/team', teamRoutes);
 
 // guide routes
 app.use('/api', guideRoutes);
