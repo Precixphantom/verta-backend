@@ -217,6 +217,22 @@ test('a school known to block us is a note, and every other problem is still a f
   assert.deepEqual(await at(unilag, 403), [false, false]);
 });
 
+test('Covenant is typed by hand: no visit, no second copy, and never under a new session', async () => {
+  const { SOURCES } = await import('../src/crawler/sources.js');
+  const typed = SOURCES.find((s) => s.key === 'COVENANT');
+  const fetchPage = async () => { throw new Error('the page was visited'); };
+  const covenant = { ...typed, name: unilag.name }; // the test database has no Covenant
+  // The crawler got in once and saved the mark before it was typed.
+  const { typed: _, ...read } = covenant;
+  const page = site('Minimum UTME Scores (RIAMUS) generally known as Cut-off Mark for this year is 200. 2026/2027');
+  assert.equal((await crawlSource({ ...read, parse: parseMinimum }, { fetchPage: page, now })).added, 1);
+  const again = await crawlSource(covenant, { fetchPage, now });
+  assert.deepEqual([again.ok, again.found, again.added], [true, 1, 0]);
+  const next = await crawlSource({ ...covenant, session: '2027/2028' }, { fetchPage, now });
+  assert.equal(next.ok, false);
+  assert.match(next.message, /typed for 2026\/2027/);
+});
+
 test('the page must still be for the session in pages.json', async () => {
   const { readSource } = await import('../src/crawler/crawl.js');
   const next = async (url) => new Response(url.endsWith('robots.txt') ? '' : table([['LAW', '80'], ['TAX', '1']]) + ' 2027/2028');

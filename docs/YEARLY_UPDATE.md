@@ -39,7 +39,7 @@ The "Check cut-off marks" page says what happened. Nothing is ever saved from a 
 | The school replaced its scanned file | It is a scan, so a developer must type the new marks into `typedMarks.js`. |
 | pages.json has a typing mistake | This shows on GitHub, not in the app. Look for a missing quote or comma on the line you changed. |
 
-`UNIOSUN`, `UNIOSUN JAMB` and `PAN-ATLANTIC` are typed out by hand, so changing their line is not enough. Ask a developer.
+`UNIOSUN`, `UNIOSUN JAMB`, `COVENANT` and `PAN-ATLANTIC` are typed out by hand, so changing their line is not enough. Ask a developer.
 
 ABU, OOU, PAAU, Landmark and Bowen showed no marks on their official pages on 31 December 2026. Look again every year.
 

@@ -137,5 +137,15 @@ export const UNIOSUN_JAMB = {
 // page. Its questions and answers page gave 220 for 2023/2024, and nothing newer was found.
 export const PAU_JAMB = {
   noVisit: true,
+  session: '2023/2024',
   marks: [{ course: 'All courses', category: 'utme_all', aggregate: null, utme: 220 }],
+};
+
+// Covenant's website often turns robots away. A person opened its admissions page on 1 January 2027, which says:
+// "The Realistic Institutional Admittable Minimum UTME Scores (RIAMUS) generally known as Cut-off Mark
+// for this year's admission cycle into Covenant University is 200."
+export const COVENANT_JAMB = {
+  noVisit: true,
+  session: '2026/2027',
+  marks: [{ course: 'All courses', category: 'utme_all', aggregate: null, utme: 200 }],
 };

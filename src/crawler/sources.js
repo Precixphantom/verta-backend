@@ -16,7 +16,7 @@
 
 import { readFileSync } from 'node:fs';
 import { parseAAU, parseMinimum, parseUI, parseUNILAG } from './parsers.js';
-import { PAU_JAMB, UNIOSUN_2026, UNIOSUN_JAMB } from './typedMarks.js';
+import { COVENANT_JAMB, PAU_JAMB, UNIOSUN_2026, UNIOSUN_JAMB } from './typedMarks.js';
 
 const READERS = [
   { key: 'UI', name: 'University of Ibadan (UI)', raw: 'University of Ibadan', parse: parseUI, minRows: 30 },
@@ -29,7 +29,7 @@ const READERS = [
   { key: 'LASU', name: 'Lagos State University (LASU)', raw: 'Lagos State University', parse: parseMinimum, minRows: 1 },
   { key: 'UNN', name: 'University of Nigeria Nsukka (UNN)', raw: 'University of Nigeria Nsukka', parse: parseMinimum, minRows: 1 },
   { key: 'OAU', name: 'Obafemi Awolowo University (OAU)', raw: 'Obafemi Awolowo University', parse: parseMinimum, minRows: 1 },
-  { key: 'COVENANT', name: 'Covenant University (CU)', raw: 'Covenant University', parse: parseMinimum, minRows: 1, blocks: true },
+  { key: 'COVENANT', name: 'Covenant University (CU)', raw: 'Covenant University', typed: COVENANT_JAMB, minRows: 1 },
   { key: 'BABCOCK', name: 'Babcock University (BU)', raw: 'Babcock University', parse: parseMinimum, minRows: 1 },
   { key: 'PAN-ATLANTIC', name: 'Pan-Atlantic University (PAU)', raw: 'Pan-Atlantic University', typed: PAU_JAMB, minRows: 1 },
 ];

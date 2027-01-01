@@ -26,7 +26,13 @@ const typedMarks = (typed, file) => {
 
 // Downloads the page and reads its marks. Touches no database.
 export const readSource = async (source, fetchPage = get) => {
-  if (source.typed?.noVisit) return source.typed.marks;
+  if (source.typed?.noVisit) {
+    // Nobody can check the page for us, so old marks must never be saved under a new session.
+    if (source.typed.session !== source.session) {
+      throw new Error(`These marks were typed for ${source.typed.session}. A developer must type the ${source.session} marks into typedMarks.js`);
+    }
+    return source.typed.marks;
+  }
   const { origin, pathname, search } = new URL(source.url);
   const robots = await fetchPage(`${origin}/robots.txt`).catch(() => null);
   if (robots?.ok && !isAllowed(await robots.text(), pathname + search)) throw new Error('This site asks robots not to read this page');
