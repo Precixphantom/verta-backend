@@ -1,17 +1,16 @@
 import pool from '../config/db.js';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
-
-const signToken = (user) => {
-  return jwt.sign(
-    { id: user.id, email: user.email },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' }
-  );
-};
+import { passwordMark, signToken } from '../services/loginToken.js';
+import { mailIsReady, readResetToken, sendResetMail } from '../services/resetMail.js';
 
 // Turns what was typed into one standard form: no outer spaces, all lowercase.
 const cleanEmail = (email) => String(email).trim().toLowerCase();
+
+// Hidden characters, such as a null or a line break. The database refuses some of them.
+const hasHidden = (text) => /\p{Cc}/u.test(text);
+// The same check as the sign up page: something@something.something, with no spaces.
+const isEmail = (address) => !hasHidden(address) && /^\S+@\S+\.\S+$/.test(address);
+const HIDDEN_NAME = 'Your name has a hidden character in it. Please delete it and type your name again';
 
 // Checks a password someone wants to start using. Returns what is wrong with it, or null if it is fine.
 // The password scrambler (bcrypt) ignores anything after 72 bytes.
@@ -34,6 +33,12 @@ export const signup = async (req, res) => {
 
     const name = full_name.trim();
     const address = cleanEmail(email);
+
+    if (hasHidden(name)) return res.status(400).json({ message: HIDDEN_NAME });
+
+    if (!isEmail(address)) {
+      return res.status(400).json({ message: 'Enter an email like you@example.com' });
+    }
 
     // These limits match the size of the database columns.
     if (name.length > 150 || address.length > 150) {
@@ -68,7 +73,7 @@ export const signup = async (req, res) => {
 
     const user = result.rows[0];
 
-    res.status(201).json({ message: 'Account created', token: signToken(user), user });
+    res.status(201).json({ message: 'Account created', token: signToken({ ...user, password_hash }), user });
 
   } catch (error) {
     // 23505 means the email was taken a split second ago.
@@ -88,6 +93,9 @@ export const login = async (req, res) => {
     if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       return res.status(400).json({ message: 'email and password are required' });
     }
+
+    // No account can have a hidden character in its email, and the database would refuse the search.
+    if (hasHidden(cleanEmail(email))) return res.status(401).json({ message: 'Invalid email or password' });
 
     const result = await pool.query(
       'SELECT * FROM users WHERE LOWER(email) = $1',
@@ -157,6 +165,7 @@ export const updateMe = async (req, res) => {
     const { full_name } = req.body || {};
     const name = typeof full_name === 'string' ? full_name.trim() : '';
     if (!name) return res.status(400).json({ message: 'Please enter your name' });
+    if (hasHidden(name)) return res.status(400).json({ message: HIDDEN_NAME });
     if (name.length > 150) return res.status(400).json({ message: 'Name must be 150 characters or fewer' });
 
     const { rows } = await pool.query(
@@ -174,6 +183,7 @@ export const updateMe = async (req, res) => {
 // POST /api/auth/password
 // Body: { "current_password": "...", "new_password": "..." }
 // The current password is asked for, so a phone left open cannot be used to take the account.
+// Every login made with the old password ends. The answer has a new one, so this phone stays logged in.
 export const changePassword = async (req, res) => {
   try {
     const { current_password, new_password } = req.body || {};
@@ -183,7 +193,7 @@ export const changePassword = async (req, res) => {
     const problem = passwordProblem(new_password);
     if (problem) return res.status(400).json({ message: problem });
 
-    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [req.userId]);
+    const { rows } = await pool.query('SELECT id, email, password_hash FROM users WHERE id = $1', [req.userId]);
     if (rows.length === 0) return res.status(404).json({ message: 'User not found' });
 
     // 400 and not 401: the app reads 401 as "your login has ended" and would log the student out.
@@ -191,11 +201,63 @@ export const changePassword = async (req, res) => {
       return res.status(400).json({ code: 'WRONG_PASSWORD', message: 'Your current password is not right' });
     }
 
-    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await bcrypt.hash(new_password, 10), req.userId]);
-    res.status(200).json({ message: 'Password changed' });
+    const password_hash = await bcrypt.hash(new_password, 10);
+    await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [password_hash, req.userId]);
+    res.status(200).json({ message: 'Password changed', token: signToken({ ...rows[0], password_hash }) });
 
   } catch (error) {
     console.error('changePassword error:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// POST /api/auth/forgot
+// Body: { "email": "..." }. Emails a link for choosing a new password.
+// The answer is the same whether or not the email has an account.
+export const forgotPassword = async (req, res) => {
+  try {
+    const { email } = req.body || {};
+    const address = typeof email === 'string' ? cleanEmail(email) : '';
+    if (!isEmail(address)) return res.status(400).json({ message: 'Enter an email like you@example.com' });
+    if (!mailIsReady()) return res.status(503).json({ code: 'RESET_NOT_READY', message: 'Reset links are not ready yet' });
+
+    const { rows } = await pool.query('SELECT id, email, password_hash FROM users WHERE LOWER(email) = $1', [address]);
+    if (rows[0]) await sendResetMail(rows[0], req.headers.origin);
+    res.status(200).json({ message: 'If that email has an account, a link is on its way' });
+
+  } catch (error) {
+    console.error('forgotPassword error:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// POST /api/auth/reset
+// Body: { "token": "...", "new_password": "..." }. The token is the part of the link after the #.
+export const resetPassword = async (req, res) => {
+  try {
+    const { token, new_password } = req.body || {};
+    if (typeof token !== 'string' || typeof new_password !== 'string') {
+      return res.status(400).json({ message: 'token and new_password are required' });
+    }
+    const problem = passwordProblem(new_password);
+    if (problem) return res.status(400).json({ message: problem });
+
+    const ended = () => res.status(400).json({ code: 'LINK_ENDED', message: 'This link has been used or is too old' });
+    const link = readResetToken(token);
+    if (!link) return ended();
+    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [link.id]);
+    if (!rows[0] || link.pw !== passwordMark(rows[0])) return ended();
+
+    // The old password is checked again here, so two taps at the same moment cannot both use the link.
+    const { rowCount } = await pool.query(
+      'UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash = $3',
+      [await bcrypt.hash(new_password, 10), link.id, rows[0].password_hash]
+    );
+    if (rowCount === 0) return ended();
+    res.status(200).json({ message: 'Password changed' });
+
+  } catch (error) {
+    console.error('resetPassword error:', error.message);
     res.status(500).json({ message: 'Server error' });
   }
 };

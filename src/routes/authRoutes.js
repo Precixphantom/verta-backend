@@ -1,7 +1,7 @@
 import express from 'express';
-import { signup, login, getMe, updateMe, changePassword } from '../controllers/authController.js';
+import { signup, login, getMe, updateMe, changePassword, forgotPassword, resetPassword } from '../controllers/authController.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
-import { loginLimiter, passwordLimiter, signupLimiter } from '../middleware/loginLimiter.js';
+import { forgotLimiter, loginLimiter, passwordLimiter, signupLimiter } from '../middleware/loginLimiter.js';
 
 const router = express.Router();
 
@@ -20,5 +20,11 @@ router.patch('/me', requireAuth, updateMe);
 
 // POST /api/auth/password
 router.post('/password', requireAuth, passwordLimiter, changePassword); // limiter needs req.userId
+
+// POST /api/auth/forgot
+router.post('/forgot', ...forgotLimiter, forgotPassword);
+
+// POST /api/auth/reset
+router.post('/reset', resetPassword); // the link is the protection, and nobody can guess one
 
 export default router;

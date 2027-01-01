@@ -2,7 +2,9 @@
 // It never touches the live database: the pool below is swapped before any request is made.
 // Run: npm test
 import { after, before, test } from 'node:test';
+import http from 'node:http';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import { PGlite } from '@electric-sql/pglite';
 
 process.env.JWT_SECRET = 'test-secret';
@@ -193,7 +195,7 @@ test('a student can change their own name, and nothing else through that route',
 });
 
 test('a password change needs the current password, then only the new one works', async () => {
-  const token = await student('JSS');
+  let token = await student('JSS');
   const { email } = (await call('/auth/me', { token })).data.user;
   const change = (current_password, new_password) => call('/auth/password', { token, body: { current_password, new_password } });
   const login = async (password) => (await call('/auth/login', { body: { email, password } })).status;
@@ -208,7 +210,95 @@ test('a password change needs the current password, then only the new one works'
   assert.equal((await change('password123', 'new-password1')).status, 200);
   assert.equal(await login('password123'), 401);
   assert.equal(await login('new-password1'), 200);
+  token = (await call('/auth/login', { body: { email, password: 'new-password1' } })).data.token;
 
   for (let i = 0; i < 8; i += 1) await change('guess', 'new-password2'); // with the 3 failed tries above, that is over 10
   assert.equal((await change('new-password1', 'new-password2')).status, 429);
+});
+
+test('a password change ends every other login, and this phone gets a new one', async () => {
+  const here = await student('JSS');
+  const { email } = (await call('/auth/me', { token: here })).data.user;
+  const other = (await call('/auth/login', { body: { email, password: 'password123' } })).data.token;
+  const stranger = await student('JSS');
+  const me = async (token) => (await call('/auth/me', { token })).status;
+  assert.equal(await me(other), 200);
+
+  const { data } = await call('/auth/password', { token: here, body: { current_password: 'password123', new_password: 'new-password1' } });
+  assert.deepEqual([await me(other), await me(here), await me(data.token), await me(stranger)], [401, 401, 200, 200]);
+});
+
+test('a login from before the password mark still works', async () => {
+  const { id } = (await call('/auth/me', { token: await student('JSS') })).data.user;
+  assert.equal((await call('/auth/me', { token: jwt.sign({ id }, 'test-secret') })).status, 200);
+});
+
+test('a deleted account is logged out on every route', async () => {
+  const token = await student('SSS', 'Arts');
+  const { id } = (await call('/auth/me', { token })).data.user;
+  await query('DELETE FROM users WHERE id = $1', [id]);
+  for (const path of ['/auth/me', '/aptitude/items', '/aptitude/result', '/review/cutoffs']) assert.equal((await call(path, { token })).status, 401);
+});
+
+test('sign up refuses a fake email and hidden characters, with a message that helps', async () => {
+  const body = { full_name: 'Ada Obi', email: 'hidden@example.com', password: 'password123', level: 'JSS', accept_terms: true };
+  const tryIt = (change) => call('/auth/signup', { body: { ...body, ...change } });
+  for (const email of ['ada', 'ada@example', 'ada obi@example.com', '@example.com', 'a\u0000da@example.com']) {
+    const { status, data } = await tryIt({ email });
+    assert.deepEqual([status, data.message], [400, 'Enter an email like you@example.com']);
+  }
+  const hidden = await tryIt({ full_name: 'Ada\u0000 Obi' });
+  assert.equal(hidden.status, 400);
+  assert.match(hidden.data.message, /hidden character/);
+  const { status, data } = await tryIt({ full_name: 'Adé Ọbí-O’Neil' }); // real names are fine
+  assert.equal(status, 201);
+  assert.equal((await call('/auth/me', { token: data.token, method: 'PATCH', body: { full_name: 'A\u0007da' } })).status, 400);
+  assert.equal((await call('/auth/login', { body: { email: 'a\u0000@example.com', password: 'password123' } })).status, 401);
+});
+
+test('a forgotten password: the emailed link works once, and logs every phone out', async (t) => {
+  const token = await student('JSS');
+  const { email } = (await call('/auth/me', { token })).data.user;
+  const forgot = (body, origin) => fetch(`${base}/auth/forgot`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(origin && { Origin: origin }) } })
+    .then(async (r) => ({ status: r.status, data: await r.json() }));
+  const reset = (body) => call('/auth/reset', { body });
+  const login = async (password) => (await call('/auth/login', { body: { email, password } })).status;
+  assert.equal((await forgot({ email })).data.code, 'RESET_NOT_READY'); // before Render has the two settings
+
+  // A pretend Apps Script that writes down what it was asked to send.
+  const sent = [];
+  let works = true;
+  const script = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const part of req) body += part;
+    sent.push(JSON.parse(body));
+    res.end(works ? '{"sent":true}' : '<html>Sign in</html>');
+  }).listen(0);
+  process.env.RESET_MAIL_URL = `http://127.0.0.1:${script.address().port}`;
+  process.env.RESET_MAIL_SECRET = 'mail-secret';
+  t.after(() => { script.close(); delete process.env.RESET_MAIL_URL; });
+
+  const found = await forgot({ email: ` ${email.toUpperCase()} ` }, 'https://evil.example.com');
+  const nobody = await forgot({ email: 'nobody@example.com' });
+  assert.deepEqual(found, nobody); // the answer does not tell who has an account
+  assert.equal(found.status, 200);
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].to, sent[0].secret], [email, 'mail-secret']);
+  const [, site, code] = sent[0].text.match(/(https:\S+)\/reset-password#(\S+)/);
+  assert.equal(site, 'https://verta-vee.vercel.app'); // never the site a stranger asked from
+
+  works = false;
+  assert.equal((await forgot({ email })).status, 500); // the student is told, not left waiting
+  assert.equal((await forgot({ email })).status, 429);
+  assert.equal((await forgot({ email: 'ada' })).status, 400);
+
+  assert.equal((await call('/auth/me', { token: code })).status, 401); // a link is not a login
+  for (const wrong of [token, 'nonsense', code.slice(0, -2)]) assert.equal((await reset({ token: wrong, new_password: 'new-password1' })).data.code, 'LINK_ENDED');
+  assert.equal((await reset({ token: code, new_password: 'short' })).status, 400);
+  assert.equal((await reset({ token: code, new_password: 'new-password1' })).status, 200);
+  assert.equal((await reset({ token: code, new_password: 'new-password2' })).data.code, 'LINK_ENDED'); // only once
+  assert.deepEqual([await login('new-password1'), await login('password123')], [200, 401]);
+  assert.equal((await call('/auth/me', { token })).status, 401);
+  const late = jwt.sign({ id: 1, pw: 'x' }, 'test-secret:reset', { expiresIn: -1 });
+  assert.equal((await reset({ token: late, new_password: 'new-password2' })).data.code, 'LINK_ENDED');
 });

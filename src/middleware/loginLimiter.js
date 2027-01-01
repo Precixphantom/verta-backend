@@ -25,6 +25,14 @@ export const passwordLimiter = rateLimit({
   message: { message: 'Too many failed attempts. Please wait 15 minutes and try again.' },
 });
 
+// The reset email has a daily limit, so nobody should be able to use it up or fill a student's inbox.
+// At most 3 emails an hour to one address, and 30 an hour from one network, which a school can share.
+const oneHour = { windowMs: 60 * 60 * 1000, message: { message: 'Too many requests. Please wait an hour, then try again.' } };
+export const forgotLimiter = [
+  rateLimit({ ...oneHour, limit: 30 }),
+  rateLimit({ ...oneHour, limit: 3, keyGenerator: (req) => `email:${String(req.body?.email || '').trim().toLowerCase()}` }),
+];
+
 // Slows down bots that create accounts. Counted per network and set high,
 // because a whole school can share one internet address.
 export const signupLimiter = rateLimit({

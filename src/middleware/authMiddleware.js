@@ -1,24 +1,37 @@
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
+import { isOldLogin } from '../services/loginToken.js';
 
 // Protects any route that needs to know who's logged in.
 // Expects: Authorization: Bearer <token>
-export const requireAuth = (req, res, next) => {
+// The app logs the student out when it gets a 401.
+export const requireAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'No token provided' });
   }
 
-  const token = authHeader.split(' ')[1];
-
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.id;
-    next();
+    decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_SECRET);
   } catch (error) {
     return res.status(401).json({ message: 'Invalid or expired token' });
   }
+
+  try {
+    // Ask the database every time, so a deleted account or a changed password ends the login at once.
+    const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [decoded.id]);
+    if (!rows[0] || isOldLogin(decoded, rows[0])) {
+      return res.status(401).json({ message: 'This login has ended. Please log in again' });
+    }
+  } catch (error) {
+    console.error('requireAuth error:', error.message);
+    return res.status(500).json({ message: 'Server error' });
+  }
+
+  req.userId = decoded.id;
+  next();
 };
 
 // Protects the review page. Runs after requireAuth.

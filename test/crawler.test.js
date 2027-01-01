@@ -39,7 +39,7 @@ const seen = async (course, university) => (await call(`/courses/${course}/unive
 
 before(async () => {
   await memory.exec(`
-    CREATE TABLE users (id SERIAL PRIMARY KEY, full_name TEXT, email TEXT, level TEXT, department TEXT, assessment_locked BOOLEAN,
+    CREATE TABLE users (id SERIAL PRIMARY KEY, full_name TEXT, email TEXT, password_hash TEXT, level TEXT, department TEXT, assessment_locked BOOLEAN,
       science_score NUMERIC, commercial_score NUMERIC, arts_score NUMERIC, recommended_track TEXT);
     CREATE TABLE courses (id SERIAL PRIMARY KEY, name TEXT);
     CREATE TABLE universities (id SERIAL PRIMARY KEY, name TEXT, state TEXT, type TEXT, accreditation_status TEXT);
