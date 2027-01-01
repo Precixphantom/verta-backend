@@ -325,3 +325,43 @@ test('the reset email says the same in both versions, and never repeats an odd n
     assert.ok(text.includes(words) && plain.includes(words), words);
   }
 });
+
+test('salary figures stay hidden, from the course page and from Olu, until they have a source', async (t) => {
+  await memory.exec(`
+    ALTER TABLE courses ADD COLUMN salary_range TEXT, ADD COLUMN usd_salary_range TEXT, ADD COLUMN jamb_combination TEXT,
+      ADD COLUMN olevel_requirements TEXT, ADD COLUMN career_paths TEXT, ADD COLUMN industry_verticals TEXT;
+    CREATE TABLE universities (id INT, name TEXT, state TEXT, type TEXT);
+    CREATE TABLE course_university (course_id INT, university_id INT, is_offered BOOLEAN, aggregate_cutoff NUMERIC, cutoff_session TEXT,
+      cutoff_status TEXT, cutoff_updated_at TIMESTAMP, duration_years INT, localized_course_name TEXT);
+    INSERT INTO courses (id, name, salary_range, usd_salary_range) VALUES (900, 'Law', 'NAIRA-FIGURE', 'DOLLAR-FIGURE');
+    INSERT INTO universities VALUES (1, 'UNILAG', 'Lagos', 'Federal');
+    INSERT INTO course_university (course_id, university_id, is_offered) VALUES (900, 1, true);
+  `);
+  const token = await student('JSS');
+  const realFetch = globalThis.fetch;
+  let sentToOlu;
+  t.after(() => { globalThis.fetch = realFetch; delete process.env.SALARY_SOURCE; });
+  globalThis.fetch = (url, options) => { // stands in for Gemini, and keeps what Olu was told
+    if (!String(url).includes('generativelanguage')) return realFetch(url, options);
+    sentToOlu = options.body;
+    return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: 'Hello' }] } }] }));
+  };
+  const look = async () => {
+    assert.equal((await call('/chat', { token, body: { message: 'What do lawyers earn?' } })).status, 200);
+    return (await call('/courses/900')).data;
+  };
+
+  for (const empty of [undefined, '  ']) {
+    if (empty) process.env.SALARY_SOURCE = empty;
+    const hidden = await look();
+    assert.equal(hidden.name, 'Law');
+    assert.deepEqual([hidden.salary_range, hidden.usd_salary_range, hidden.salary_source], [null, null, null]);
+    assert.ok(sentToOlu.includes('Course: Law') && sentToOlu.includes('You have no salary figures'));
+    assert.ok(!/NAIRA-FIGURE|DOLLAR-FIGURE/.test(sentToOlu));
+  }
+
+  process.env.SALARY_SOURCE = 'Jobberman, March 2026';
+  const shown = await look();
+  assert.deepEqual([shown.salary_range, shown.salary_source], ['NAIRA-FIGURE', 'Jobberman, March 2026']);
+  assert.ok(sentToOlu.includes('NAIRA-FIGURE') && sentToOlu.includes('from this source: Jobberman, March 2026'));
+});

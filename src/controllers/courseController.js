@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { withSalary } from '../config/salary.js';
 
 // GET /api/courses
 // Returns every course, in alphabetical order, for the course list page.
@@ -31,7 +32,7 @@ export const getCourseById = async (req, res) => {
       return res.status(404).json({ message: 'Course not found' });
     }
 
-    res.status(200).json(result.rows[0]);
+    res.status(200).json(withSalary(result.rows[0]));
 
   } catch (error) {
     console.error('getCourseById error:', error.message);

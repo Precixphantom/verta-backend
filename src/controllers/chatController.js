@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai'; // Gemini client library
 import pool from '../config/db.js'; // shared database connection
+import { salarySource } from '../config/salary.js'; // empty until the figures have a proven source
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY); // key stays in env so it never ships in code
 
@@ -54,6 +55,8 @@ export const chat = async (req, res) => {
             ORDER BY c.name ASC, cu.aggregate_cutoff DESC NULLS LAST, u.name ASC
     `);
 
+    const source = salarySource();
+
     // Group rows by course so Olu sees: course, then its universities, then details.
     const courseMap = {};
     result.rows.forEach(row => {
@@ -90,8 +93,10 @@ export const chat = async (req, res) => {
         `Course: ${course}`,
         `JAMB Combination: ${data.jamb_combination}`,
         `O-Level Requirements: ${data.olevel_requirements || 'not specified'}`,
-                `Salary Range (NGN): ${data.salary_range || 'not specified'}`, // empty means no figure, so never print null
-        `Salary Range (USD): ${data.usd_salary_range || 'not specified'}`,
+        ...(source ? [ // without a source, Olu never sees the figures
+          `Salary Range (NGN): ${data.salary_range || 'not specified'}`, // empty means no figure, so never print null
+          `Salary Range (USD): ${data.usd_salary_range || 'not specified'}`,
+        ] : []),
                 `Career Paths: ${data.career_paths || 'not specified'}`, // empty means no list, so never print null
         `Industry Verticals: ${data.industry_verticals || 'not specified'}`,
         `Universities offering this course:`,
@@ -109,6 +114,9 @@ Never call yourself a counsellor. You are a guide, and people make the final dec
 You must ONLY use the database below to answer questions about courses, universities, cutoff scores, salaries, and requirements.
 If a student asks about a course or university not in the database, tell them your current database only covers specific institutions.
 Never guess or make up scores, combinations, salaries, or university names.
+${source
+    ? `Salary figures are estimates from this source: ${source}. Name the source whenever you quote one.`
+    : 'You have no salary figures. If a student asks about pay, say Verta does not have confirmed salary figures yet. Never give a number, a range or an estimate, even from your own knowledge.'}
 
 [ADMISSIONS LOGIC]
 - JAMB UTME scores are out of 400. Each university also sets its own Post-UTME rules.
