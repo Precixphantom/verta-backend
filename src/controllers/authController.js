@@ -221,7 +221,7 @@ export const forgotPassword = async (req, res) => {
     if (!isEmail(address)) return res.status(400).json({ message: 'Enter an email like you@example.com' });
     if (!mailIsReady()) return res.status(503).json({ code: 'RESET_NOT_READY', message: 'Reset links are not ready yet' });
 
-    const { rows } = await pool.query('SELECT id, email, password_hash FROM users WHERE LOWER(email) = $1', [address]);
+    const { rows } = await pool.query('SELECT id, full_name, email, password_hash FROM users WHERE LOWER(email) = $1', [address]);
     if (rows[0]) await sendResetMail(rows[0], req.headers.origin);
     res.status(200).json({ message: 'If that email has an account, a link is on its way' });
 

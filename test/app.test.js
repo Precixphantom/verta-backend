@@ -14,6 +14,7 @@ process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot conne
 const { default: pool } = await import('../src/config/db.js');
 const { default: app } = await import('../src/app.js');
 const { QUESTIONS } = await import('../src/config/maryQuestions.js');
+const { resetEmail } = await import('../src/services/resetEmail.js');
 const LATER = new Set(Array.from({ length: 9 }, (_, i) => `SSS-SCI-${16 + i}`)); // SSS-SCI-16 to SSS-SCI-24
 
 const memory = new PGlite();
@@ -283,7 +284,8 @@ test('a forgotten password: the emailed link works once, and logs every phone ou
   assert.deepEqual(found, nobody); // the answer does not tell who has an account
   assert.equal(found.status, 200);
   assert.equal(sent.length, 1);
-  assert.deepEqual([sent[0].to, sent[0].secret], [email, 'mail-secret']);
+  assert.deepEqual([sent[0].to, sent[0].secret, sent[0].subject], [email, 'mail-secret', 'Reset your Verta password']);
+  assert.ok(sent[0].text.includes('Hi Ada,') && sent[0].html.includes('Hi Ada,'));
   const [, site, code] = sent[0].text.match(/(https:\S+)\/reset-password#(\S+)/);
   assert.equal(site, 'https://verta-vee.vercel.app'); // never the site a stranger asked from
 
@@ -301,4 +303,25 @@ test('a forgotten password: the emailed link works once, and logs every phone ou
   assert.equal((await call('/auth/me', { token })).status, 401);
   const late = jwt.sign({ id: 1, pw: 'x' }, 'test-secret:reset', { expiresIn: -1 });
   assert.equal((await reset({ token: late, new_password: 'new-password2' })).data.code, 'LINK_ENDED');
+});
+
+test('the reset email says the same in both versions, and never repeats an odd name', () => {
+  const link = 'https://verta-vee.vercel.app/reset-password#a.b-c_d';
+  const hello = (name) => {
+    const { text, html } = resetEmail(name, link);
+    const [, a] = text.match(/Hi (.*),/);
+    const [, b] = html.match(/Hi (.*),<\/p>/);
+    assert.equal(a, b);
+    return a;
+  };
+  for (const [name, first] of [['Ọlámidé Bello', 'Ọlámidé'], ['  Ada   Obi', 'Ada'], ['O’Neil', 'O’Neil'], ['Anne-Marie Eze', 'Anne-Marie']]) assert.equal(hello(name), first);
+  for (const name of ['<b>Ada</b>', '<script>alert(1)</script>', 'evil.com', 'https://evil.com', 'Ada&Co', '"Ada"', 'A'.repeat(150), 'A', '12345', '', null]) assert.equal(hello(name), 'there');
+
+  const { text, html } = resetEmail('Ada', link);
+  assert.ok(text.includes(link));
+  assert.deepEqual(html.match(/href="[^"]*"/g), [`href="${link}"`]); // one link, and it is ours
+  const plain = html.replace(/[\s\S]*<body[^>]*>/, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  for (const words of ['Forgot your password? No wahala.', 'then get back to planning your future.', 'This link works once and expires in 1 hour.', 'Your password is still the same.', 'The Verta team', 'Don’t just pick a course. Plan it.']) {
+    assert.ok(text.includes(words) && plain.includes(words), words);
+  }
 });

@@ -35,6 +35,8 @@ function doPost(e) {
 
 If you change the script, use **Deploy**, **Manage deployments**, and the pencil to publish a **New version**. That keeps the same address.
 
+The words of the email are in `src/services/resetEmail.js`, so changing them does not need a new script.
+
 ## If emails stop
 
 Look in Render's logs for `Reset email not sent`.
