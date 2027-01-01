@@ -69,7 +69,18 @@ export const getUniversitiesByCourse = async (req, res) => {
         cu.utme_session,
         cu.utme_source_url,
         cu.utme_updated_at,
-        cu.utme_is_general
+        cu.utme_is_general,
+        -- Why a score is missing, so the app never says "not published" about a mark that is only waiting for us:
+        --   waiting = we have it but nobody has approved it yet
+        --   others  = the school publishes this kind of score, but we have none for this course
+        --   none    = we found no score of this kind on the school's official pages
+        CASE WHEN EXISTS (SELECT 1 FROM cutoff_updates w WHERE w.status = 'pending' AND w.course_university_id = cu.id AND w.aggregate_cutoff IS NOT NULL) THEN 'waiting'
+             WHEN EXISTS (SELECT 1 FROM cutoff_updates w WHERE w.university_id = u.id AND w.aggregate_cutoff IS NOT NULL) THEN 'others'
+             ELSE 'none' END AS aggregate_missing,
+        CASE WHEN EXISTS (SELECT 1 FROM cutoff_updates w WHERE w.status = 'pending' AND w.utme_cutoff IS NOT NULL
+                          AND (w.course_university_id = cu.id OR (w.category = 'utme_all' AND w.university_id = u.id))) THEN 'waiting'
+             WHEN EXISTS (SELECT 1 FROM cutoff_updates w WHERE w.university_id = u.id AND w.utme_cutoff IS NOT NULL) THEN 'others'
+             ELSE 'none' END AS utme_missing
       FROM universities u
       JOIN course_university cu ON u.id = cu.university_id
       WHERE cu.course_id = $1

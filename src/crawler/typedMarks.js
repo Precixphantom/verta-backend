@@ -1,11 +1,12 @@
-// src/crawler/uniosun2026.js
-// UNIOSUN published its 2026/2027 marks as a scanned paper, which a program cannot read safely.
-// Claude typed the GENERAL (merit) column out by eye on 31 December 2026 and compared it with the
-// scan's own hidden text. Like every other mark, each one still waits for a person to approve it.
+// src/crawler/typedMarks.js
+// Marks a program cannot read by itself, typed out from the school's own page.
+// Like every other mark, each one still waits for a person to approve it, one by one.
 //
-// sha256 is the fingerprint of that exact file. If UNIOSUN replaces the file, the crawler stops
-// and says so, instead of using these old numbers.
+// sha256 is the fingerprint of the exact file they came from. If the school replaces the file, the
+// crawler stops and says so, instead of using these old numbers.
 
+// UNIOSUN published its 2026/2027 marks as a scanned paper. Claude typed the GENERAL (merit) column
+// out by eye on 31 December 2026 and compared it with the scan's own hidden text.
 export const UNIOSUN_2026 = {
   sha256: '9ebe2ad1687eeccde2d1301370ead7187c150697f04617140a31d82d5a13383a',
   marks: [
@@ -117,4 +118,24 @@ export const UNIOSUN_2026 = {
     ['B.Eng. Mechatronics', 66.8],
     ['B.Sc. Data Science', 61.5],
   ].map(([course, aggregate]) => ({ course, category: 'merit', aggregate, utme: null })),
+};
+
+// UNIOSUN's Post-UTME notice (a PDF): 160 for the school, but 200 for Law, Islamic Law, Nursing and
+// Medicine. The same notice says Medicine is on hold for 2026/2027.
+export const UNIOSUN_JAMB = {
+  sha256: 'de4b16c9481b3ba15154baee989f55e735dacae365561ae405e795ef1afba0bd',
+  marks: [
+    { course: 'Law', category: 'utme', aggregate: null, utme: 200 },
+    { course: 'Islamic Law', category: 'utme', aggregate: null, utme: 200 },
+    { course: 'Nursing', category: 'utme', aggregate: null, utme: 200 },
+    { course: 'Medicine and Surgery', category: 'utme', aggregate: null, utme: 200 },
+    { course: 'All courses', category: 'utme_all', aggregate: null, utme: 160 },
+  ],
+};
+
+// Pan-Atlantic's website turns robots away, so the crawler never visits it. A person has to open the
+// page. Its questions and answers page gave 220 for 2023/2024, and nothing newer was found.
+export const PAU_JAMB = {
+  noVisit: true,
+  marks: [{ course: 'All courses', category: 'utme_all', aggregate: null, utme: 220 }],
 };

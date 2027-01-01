@@ -26,15 +26,24 @@ const typedMarks = (typed, file) => {
 
 // Downloads the page and reads its marks. Touches no database.
 export const readSource = async (source, fetchPage = get) => {
+  if (source.typed?.noVisit) return source.typed.marks;
   const { origin, pathname, search } = new URL(source.url);
   const robots = await fetchPage(`${origin}/robots.txt`).catch(() => null);
   if (robots?.ok && !isAllowed(await robots.text(), pathname + search)) throw new Error('This site asks robots not to read this page');
 
   const page = await fetchPage(source.url);
   if (!page.ok) throw new Error(`The page answered with status ${page.status}`);
-  const marks = source.typed
-    ? typedMarks(source.typed, Buffer.from(await page.arrayBuffer()))
-    : source.parse(await page.text());
+  let marks;
+  if (source.typed) marks = typedMarks(source.typed, Buffer.from(await page.arrayBuffer()));
+  else {
+    const html = await page.text();
+    // Some schools reuse one address every year, so the page itself must still name the session.
+    const [from, to] = source.session.split('/');
+    if (!new RegExp(`${from}\\s*[/-]\\s*${to}|\\b${from}\\s+UTME`).test(html)) {
+      throw new Error(`The page no longer mentions ${source.session}. Check it, then update pages.json`);
+    }
+    marks = source.parse(html);
+  }
   if (marks.length < source.minRows) throw new Error(`Only ${marks.length} marks found, expected at least ${source.minRows}. The page may have changed`);
   return marks;
 };
@@ -97,7 +106,7 @@ export const crawlSource = async (source, { fetchPage, now } = {}) => {
       db.release();
     }
     if (source.session < currentSession(now)) {
-      run.message = `This page is for ${source.session}. Put the ${currentSession(now)} page in sources.js when the school publishes it.`;
+      run.message = `We only have ${source.session} here. When the school publishes ${currentSession(now)}, put the new page in pages.json.`;
     }
   } catch (error) {
     run.message = error.cause?.code ? `${error.message} (${error.cause.code})` : error.message;

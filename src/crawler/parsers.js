@@ -86,6 +86,7 @@ export const parseAAU = (html) => {
 
 // A page that says in a sentence which UTME score a candidate needs, for example
 // "a minimum score of 195 in the 2026 UTME" or "2026 UTME and scored 160 and above".
+// Each line of patterns below is one way a school writes it.
 export const parseMinimum = (html) => {
   const $ = cheerio.load(html);
   $('script, style, noscript').remove();
@@ -93,6 +94,9 @@ export const parseMinimum = (html) => {
   const found = new Set();
   for (const pattern of [
     /minimum (?:UTME )?score of (\d{3})\b(?=.{0,60}UTME)/gi,
+    /\bscored (\d{3}) (?:and|or) above in the \d{4} UTME/gi, // UI
+    /Minimum UTME Scores? \(RIAMUS\).{0,140}? is (\d{3})\b/gi, // Covenant
+    /UTME Aggregate Score NOT lower than (\d{3})\b/gi, // Babcock says "aggregate" but means the JAMB score
     /UTME.{0,60}?\bscored? (?:of |a minimum of )?(\d{3}) (?:and|or) above/gi,
   ]) for (const match of text.matchAll(pattern)) found.add(Number(match[1]));
 

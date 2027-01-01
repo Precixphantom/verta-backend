@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { canApproveTogether } from '../crawler/sources.js';
 
 // The review page. The crawler saves every mark as pending, and a reviewer checks it against the
 // school's own page. Only an approved mark is copied to course_university, which is what students see.
@@ -58,7 +59,7 @@ export const getCutoffs = async (req, res) => {
     res.status(200).json({
       status,
       counts: Object.fromEntries(STATUSES.map((s) => [s, counts.rows.find((r) => r.status === s)?.n || 0])),
-      marks: marks.rows,
+      marks: marks.rows.map((m) => ({ ...m, together: canApproveTogether(m.source_url) })), // may use "Approve all"
       runs: runs.rows,
     });
   } catch (error) {
@@ -82,21 +83,25 @@ export const getReviewCourses = async (req, res) => {
   }
 };
 
-// POST /api/review/cutoffs/:id/approve
-export const approveCutoff = change(async (db, up, req) => {
+// Copies one pending mark to where students see it. picked is the course a reviewer chose by hand, if any.
+// Every check comes before the first save, so a refusal never leaves half a change behind.
+const approve = async (db, up, reviewer, picked) => {
   if (up.status !== 'pending') throw fail(409, `This mark is already ${up.status}`);
   let pairId = up.course_university_id;
 
   if (up.category === 'utme_all') {
-    // One minimum for the whole school. It never replaces a mark that belongs to one course.
+    // One minimum for the whole school. It never replaces a mark that belongs to one course, and it
+    // skips a course whose own mark is still waiting, so Law never shows the school's lower number.
     await db.query(
       `UPDATE course_university
        SET utme_cutoff = $2, post_utme_cutoff = NULL, utme_session = $3, utme_source_url = $4,
            utme_updated_at = NOW(), utme_is_general = TRUE
-       WHERE university_id = $1 AND (utme_session IS NULL OR utme_session < $3 OR (utme_is_general AND utme_session = $3))`,
+       WHERE university_id = $1
+         AND id NOT IN (SELECT course_university_id FROM cutoff_updates
+                        WHERE status = 'pending' AND category = 'utme' AND session = $3 AND course_university_id IS NOT NULL)
+         AND (utme_session IS NULL OR utme_session < $3 OR (utme_is_general AND utme_session = $3))`,
       [up.university_id, up.utme_cutoff, up.session, up.source_url]);
   } else {
-    const picked = req.body?.course_university_id;
     if (picked !== undefined) {
       if (!Number.isInteger(picked)) throw fail(400, 'course_university_id must be a whole number');
       pairId = picked;
@@ -124,9 +129,54 @@ export const approveCutoff = change(async (db, up, req) => {
 
   await db.query(
     `UPDATE cutoff_updates SET status = 'approved', course_university_id = $2, reviewed_by = $3, reviewed_at = NOW() WHERE id = $1`,
-    [up.id, pairId, req.reviewer.slice(0, 100)]);
+    [up.id, pairId, reviewer.slice(0, 100)]);
   return { id: up.id, status: 'approved' };
-});
+};
+
+// POST /api/review/cutoffs/:id/approve
+export const approveCutoff = change((db, up, req) => approve(db, up, req.reviewer, req.body?.course_university_id));
+
+// POST /api/review/approve-all
+// Body: { "ids": [1, 2, 3] }, the marks the reviewer had on the screen, all from one school. Sending the
+// ids means a mark that arrived a moment ago is never approved unseen.
+// Typed marks, marks with no course and courses with two different marks are left for one by one.
+export const approveAll = async (req, res) => {
+  const ids = req.body?.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every((id) => Number.isInteger(id) && id > 0 && id < 2 ** 31)) {
+    return res.status(400).json({ error: 'ids must be a list of 1 to 500 marks' });
+  }
+  let db;
+  try {
+    db = await pool.connect();
+    await db.query('BEGIN');
+    const { rows } = await db.query(
+      `SELECT * FROM cutoff_updates WHERE id = ANY($1::int[]) AND status = 'pending' ORDER BY id FOR UPDATE`, [ids]);
+    if (new Set(rows.map((r) => r.raw_university)).size > 1) throw fail(400, 'Approve one school at a time');
+
+    const place = (r) => `${r.category}:${r.course_university_id}:${r.session}`;
+    const times = new Map();
+    for (const r of rows) times.set(place(r), (times.get(place(r)) || 0) + 1);
+    const approved = [];
+    for (const up of rows) {
+      if (!canApproveTogether(up.source_url) || (!up.course_university_id && up.category !== 'utme_all') || times.get(place(up)) > 1) continue;
+      try {
+        await approve(db, up, req.reviewer);
+        approved.push(up.id);
+      } catch (error) {
+        if (!error.status) throw error; // a real fault cancels everything. A refusal only leaves that mark waiting
+      }
+    }
+    await db.query('COMMIT');
+    res.status(200).json({ approved, left: ids.length - approved.length });
+  } catch (error) {
+    if (db) await db.query('ROLLBACK').catch(() => {});
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    console.error('approveAll error:', error.message);
+    res.status(500).json({ error: 'Internal server error' });
+  } finally {
+    if (db) db.release();
+  }
+};
 
 // POST /api/review/cutoffs/:id/reject
 export const rejectCutoff = change(async (db, up, req) => {

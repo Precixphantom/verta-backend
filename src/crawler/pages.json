@@ -1,0 +1,15 @@
+{
+  "UI":           { "session": "2026/2027", "url": "https://ui.edu.ng/news/university-ibadan-ibadan-undergraduate-admissions-unit-20262027-admission-exercise-cut-marks" },
+  "UI JAMB":      { "session": "2025/2026", "url": "https://ui.edu.ng/news/post-utme-direct-entry-screening-prospective-candidates-20252026-admission-exercise" },
+  "UNILAG":       { "session": "2026/2027", "url": "https://unilag.edu.ng/unilag-releases-2026-2027-utme-merit-cut-off-marks/" },
+  "UNILAG JAMB":  { "session": "2026/2027", "url": "https://unilag.edu.ng/important-notice-on-2026-2027-post-utme-screening-exercise/" },
+  "UNIOSUN":      { "session": "2026/2027", "url": "https://uniosun.edu.ng/wp-content/uploads/2026/10/UNIOSUN-CUT-OFF-MARKS-2026_261007_114018.pdf" },
+  "UNIOSUN JAMB": { "session": "2026/2027", "url": "https://uniosun.edu.ng/wp-content/uploads/2026/06/2026-POST-UTME-ADVERT.pdf" },
+  "AAU":          { "session": "2026/2027", "url": "https://aauekpoma.edu.ng/sales-of-2026-2027-academic-session-undergraduate-admission-form/" },
+  "LASU":         { "session": "2026/2027", "url": "https://services.lidc.lasu.edu.ng/admissionscreening/" },
+  "UNN":          { "session": "2026/2027", "url": "https://www.unn.edu.ng/2026-2027-screening-exercise-for-admission/" },
+  "OAU":          { "session": "2026/2027", "url": "https://oauife.edu.ng/2026-admission-screening-exercise-for-utme-and-direct-entry-candidates/" },
+  "COVENANT":     { "session": "2026/2027", "url": "https://admissions.covenantuniversity.edu.ng/" },
+  "BABCOCK":      { "session": "2026/2027", "url": "https://babcock.edu.ng/admission/how-to-apply" },
+  "PAN-ATLANTIC": { "session": "2023/2024", "url": "https://pau.edu.ng/admissions/undergrad-2/faq/" }
+}

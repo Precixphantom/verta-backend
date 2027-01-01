@@ -64,7 +64,7 @@ after(() => server.close());
 
 const table = (rows) => `<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`;
 const site = (html, { status = 200, robots = '' } = {}) => async (url) =>
-  (url.endsWith('/robots.txt') ? new Response(robots) : new Response(html, { status }));
+  (url.endsWith('/robots.txt') ? new Response(robots) : new Response(`${html} 2025/2026 and 2026/2027`, { status }));
 const unilag = { key: 'UNILAG', name: 'University of Lagos (UNILAG)', raw: 'University of Lagos', parse: parseUNILAG, minRows: 2, session: '2026/2027', url: 'https://unilag.example/marks' };
 const now = new Date('2026-12-31');
 
@@ -84,13 +84,16 @@ test('a strange page stops the reader', () => {
   assert.throws(() => parseUNILAG(table([['LAW', 'seventy']])), /do not understand/);
   assert.throws(() => parseAAU(table([['', '', '', '', 'JAMB SCORE'], ['', 'i. Law', '65', '160 and above']])), /do not understand/); // columns disagree
   assert.throws(() => parseMinimum('<p>minimum score of 195 in the UTME. Law: minimum score of 250 in the UTME</p>'), /more than one/);
+  for (const [text, score] of [['Only candidates who scored 200 or above in the 2025 UTME are eligible', 200],
+    ['Admittable Minimum UTME Scores (RIAMUS) generally known as Cut-off Mark for this cycle into Covenant University is 200.', 200],
+    ['2026/2027 UTME Aggregate Score NOT lower than 170.', 170]]) assert.equal(parseMinimum(`<p>${text}</p>`)[0].utme, score);
   assert.throws(() => parseMinimum('<p>Welcome</p>'), /could not find/);
 });
 
 test('typed marks are refused once the school replaces the scan', async () => {
   const { readSource } = await import('../src/crawler/crawl.js');
   const { createHash } = await import('node:crypto');
-  const typed = { sha256: createHash('sha256').update('the scan').digest('hex'), marks: [1, 2] };
+  const typed = { sha256: createHash('sha256').update('the scan 2025/2026 and 2026/2027').digest('hex'), marks: [1, 2] };
   assert.deepEqual(await readSource({ ...unilag, typed }, site('the scan')), [1, 2]);
   await assert.rejects(readSource({ ...unilag, typed }, site('another scan')), /typed out again/);
 });
@@ -201,4 +204,57 @@ test('a broken site is written down and saves nothing', async () => {
   const page = site(table([['LAW', '80'], ['ACCOUNTING', '70']]));
   assert.match((await crawlSource(unilag, { fetchPage: page, now: new Date('2027-07-02') })).message, /2027\/2028/); // time for a new address
   assert.equal(currentSession(now), '2026/2027');
+});
+
+test('the page must still be for the session in pages.json', async () => {
+  const { readSource } = await import('../src/crawler/crawl.js');
+  const next = async (url) => new Response(url.endsWith('robots.txt') ? '' : table([['LAW', '80'], ['TAX', '1']]) + ' 2027/2028');
+  await assert.rejects(readSource(unilag, next), /no longer mentions 2026\/2027/);
+});
+
+test('a typing mistake in pages.json is explained', async () => {
+  const { SOURCES, buildSources } = await import('../src/crawler/sources.js');
+  const pages = Object.fromEntries(SOURCES.map((s) => [s.key, { session: s.session, url: s.url }]));
+  assert.equal(buildSources(JSON.stringify(pages)).length, SOURCES.length);
+  assert.throws(() => buildSources('{ "UI": '), /missing quote or comma/);
+  assert.throws(() => buildSources(JSON.stringify({ ...pages, UI: { ...pages.UI, session: '2027' } })), /session for UI/);
+  assert.throws(() => buildSources(JSON.stringify({ ...pages, UI: { ...pages.UI, url: 'ui.edu.ng' } })), /address for UI/);
+});
+
+test('approve all takes one school, and leaves out typed, unmatched and doubled marks', async () => {
+  const { SOURCES } = await import('../src/crawler/sources.js');
+  const page = SOURCES.find((s) => s.key === 'UNILAG').url;
+  const scan = SOURCES.find((s) => s.key === 'UNIOSUN').url;
+  await query('DELETE FROM cutoff_updates');
+  await query(`UPDATE course_university SET aggregate_cutoff = NULL, cutoff_session = NULL, cutoff_status = 'unverified',
+               utme_cutoff = NULL, utme_session = NULL, utme_is_general = FALSE`);
+  const add = async (course, pair, mark, url = page, school = 1) => (await query(
+    `INSERT INTO cutoff_updates (university_id, raw_university, raw_course, course_university_id, aggregate_cutoff, session, source_url)
+     VALUES ($1, $2, $3, $4, $5, '2026/2027', $6) RETURNING id`, [school, `School ${school}`, course, pair, mark, url])).rows[0].id;
+  const law = await add('LAW', 1, 70);
+  const rest = [await add('ACC', 2, 60), await add('ACC again', 2, 61), await add('UNKNOWN', null, 50), await add('SCAN', 3, 55, scan)];
+  const other = await add('LAW', 4, 70, page, 2);
+
+  assert.equal((await call('/courses/1/universities')).data.universities.find((u) => u.id === 1).aggregate_missing, 'waiting');
+  assert.equal((await post('/review/approve-all', { ids: [law] }, 2)).status, 403);
+  for (const ids of [undefined, [], ['1'], [1.5]]) assert.equal((await post('/review/approve-all', { ids })).status, 400);
+  assert.equal((await post('/review/approve-all', { ids: [law, other] })).status, 400); // two schools
+  assert.equal((await seen(1, 1)).aggregate_cutoff, null);
+
+  assert.deepEqual((await post('/review/approve-all', { ids: [law, ...rest] })).data, { approved: [law], left: 4 });
+  assert.equal((await seen(1, 1)).aggregate_cutoff, 70);
+  assert.equal((await seen(3, 1)).aggregate_missing, 'waiting');
+  assert.equal((await seen(1, 1)).utme_missing, 'none');
+  const marks = await marksOf();
+  assert.equal(marks.find((m) => m.raw_course === 'SCAN').together, false);
+});
+
+test('a school minimum waits for a course that has its own higher mark', async () => {
+  await query('DELETE FROM cutoff_updates');
+  await query(`INSERT INTO cutoff_updates (university_id, raw_university, raw_course, course_university_id, category, utme_cutoff, session, source_url)
+    VALUES (2, 'S', 'Law', 4, 'utme', 200, '2026/2027', 'https://x'), (2, 'S', 'All courses', NULL, 'utme_all', 160, '2026/2027', 'https://x')`);
+  const all = (await marksOf()).find((m) => m.category === 'utme_all');
+  assert.equal((await post(`/review/cutoffs/${all.id}/approve`)).status, 200);
+  assert.deepEqual([(await seen(1, 2)).utme_cutoff, (await seen(1, 2)).utme_missing], [null, 'waiting']);
+  assert.equal((await seen(2, 2)).utme_cutoff, 160);
 });
