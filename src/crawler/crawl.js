@@ -32,6 +32,9 @@ export const readSource = async (source, fetchPage = get) => {
   if (robots?.ok && !isAllowed(await robots.text(), pathname + search)) throw new Error('This site asks robots not to read this page');
 
   const page = await fetchPage(source.url);
+  if (page.status === 403 && source.blocks) {
+    throw Object.assign(new Error('This school did not let our crawler in this time. Open its page yourself to check the mark'), { blocked: true });
+  }
   if (!page.ok) throw new Error(`The page answered with status ${page.status}`);
   let marks;
   if (source.typed) marks = typedMarks(source.typed, Buffer.from(await page.arrayBuffer()));
@@ -89,7 +92,7 @@ const saveMarks = async (db, source, marks) => {
 
 // Reads and saves one source, and writes down how it went. Never throws, so one broken site cannot stop the rest.
 export const crawlSource = async (source, { fetchPage, now } = {}) => {
-  const run = { source: source.key, ok: false, found: 0, added: 0, message: null };
+  const run = { source: source.key, ok: false, blocked: false, found: 0, added: 0, message: null };
   try {
     const marks = await readSource(source, fetchPage);
     run.found = marks.length;
@@ -109,6 +112,7 @@ export const crawlSource = async (source, { fetchPage, now } = {}) => {
       run.message = `We only have ${source.session} here. When the school publishes ${currentSession(now)}, put the new page in pages.json.`;
     }
   } catch (error) {
+    run.blocked = Boolean(error.blocked);
     run.message = error.cause?.code ? `${error.message} (${error.cause.code})` : error.message;
   }
   await pool.query('INSERT INTO crawl_runs (source, ok, found, added, message) VALUES ($1, $2, $3, $4, $5)',

@@ -33,6 +33,7 @@ The "Check cut-off marks" page says what happened. Nothing is ever saved from a 
 | Message | What to do |
 | --- | --- |
 | The page no longer mentions 2026/2027 | The school changed the page. Find the new one and do the steps above. |
+| This school did not let our crawler in | Nothing is broken. Open the school's page yourself and check if the mark changed. If it did, a developer must type it in. |
 | The page answered with status 404 | The page was removed. Find the new one. |
 | rows I do not understand, or could not find the minimum | The school changed its layout. A developer must update `parsers.js`. |
 | The school replaced its scanned file | It is a scan, so a developer must type the new marks into `typedMarks.js`. |

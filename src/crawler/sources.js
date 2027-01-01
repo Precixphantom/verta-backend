@@ -8,6 +8,7 @@
 //   raw      the name saved with every mark (UI and UNILAG keep the names used before)
 //   parse    which reader in parsers.js understands the page
 //   typed    marks typed out by a person, used instead of parse. These are always approved one by one
+//   blocks   this school is known to refuse our crawler. Status 403 is then a note, not a failed run
 //   minRows  if fewer marks than this are found, the page has changed, so nothing is saved
 //
 // ABU, OOU, PAAU, Landmark and Bowen are missing on purpose. On 31 December 2026 none of them showed
@@ -28,7 +29,7 @@ const READERS = [
   { key: 'LASU', name: 'Lagos State University (LASU)', raw: 'Lagos State University', parse: parseMinimum, minRows: 1 },
   { key: 'UNN', name: 'University of Nigeria Nsukka (UNN)', raw: 'University of Nigeria Nsukka', parse: parseMinimum, minRows: 1 },
   { key: 'OAU', name: 'Obafemi Awolowo University (OAU)', raw: 'Obafemi Awolowo University', parse: parseMinimum, minRows: 1 },
-  { key: 'COVENANT', name: 'Covenant University (CU)', raw: 'Covenant University', parse: parseMinimum, minRows: 1 },
+  { key: 'COVENANT', name: 'Covenant University (CU)', raw: 'Covenant University', parse: parseMinimum, minRows: 1, blocks: true },
   { key: 'BABCOCK', name: 'Babcock University (BU)', raw: 'Babcock University', parse: parseMinimum, minRows: 1 },
   { key: 'PAN-ATLANTIC', name: 'Pan-Atlantic University (PAU)', raw: 'Pan-Atlantic University', typed: PAU_JAMB, minRows: 1 },
 ];

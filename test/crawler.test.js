@@ -206,6 +206,17 @@ test('a broken site is written down and saves nothing', async () => {
   assert.equal(currentSession(now), '2026/2027');
 });
 
+test('a school known to block us is a note, and every other problem is still a failure', async () => {
+  const at = async (source, status) => {
+    const run = await crawlSource(source, { fetchPage: site('', { status }), now });
+    return [run.ok, run.blocked];
+  };
+  const covenant = { ...unilag, key: 'COVENANT', blocks: true };
+  assert.deepEqual(await at(covenant, 403), [false, true]);
+  assert.deepEqual(await at(covenant, 500), [false, false]);
+  assert.deepEqual(await at(unilag, 403), [false, false]);
+});
+
 test('the page must still be for the session in pages.json', async () => {
   const { readSource } = await import('../src/crawler/crawl.js');
   const next = async (url) => new Response(url.endsWith('robots.txt') ? '' : table([['LAW', '80'], ['TAX', '1']]) + ' 2027/2028');
