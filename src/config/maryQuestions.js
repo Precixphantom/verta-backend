@@ -1,12 +1,12 @@
 // src/config/maryQuestions.js
-// Mary's questions, copied word for word from Handover 3. This file only holds the list.
+// Mary's questions, copied word for word from Handover 3 and her 9 Science questions of 1 January 2027. This file only holds the list.
 // loadQuestions.js reads it and does the saving.
 //
 // Each line is: [code, department, course group, question text]
 // Junior questions have null for the group, because juniors are matched to a department only.
 //
-// TO ADD MARY'S 9 SCIENCE QUESTIONS LATER: paste them under the marker near the Science list,
-// carrying on from SSS-SCI-16, then run loadQuestions.js again. It adds the new ones only.
+// TO ADD MORE QUESTIONS LATER: paste them at the end of their department's list with the next code,
+// then run loadQuestions.js again. It adds the new ones only.
 // Never reuse or change a code. The code is how the script knows a question is already saved.
 
 export const QUESTIONS = [
@@ -33,7 +33,7 @@ export const QUESTIONS = [
   ["JSS-20", "Arts", null, "I like telling my friends about something that happened in an exciting way that makes them laugh or listen well, like a radio or television presenter."],
   ["JSS-21", "Commercial", null, "I like organising people, such as sharing roles for a class project or an event, so that it goes well."],
 
-  // SENIORS, SCIENCE: 15 questions so far, 9 more needed
+  // SENIORS, SCIENCE: 24 questions, 3 for each group
   ["SSS-SCI-01", "Science", "Medicine and health care", "I like helping people at home or around me who are sick, for example by bringing them water or food, or reminding them to take their drugs."],
   ["SSS-SCI-02", "Science", "Medicine and health care", "I stay calm when someone near me is injured or unwell, and I look for what to do instead of panicking or running away."],
   ["SSS-SCI-03", "Science", "Body and life sciences", "I want to know why a friend or someone in my family fell sick, how germs pass from one person to another, and what could have stopped it."],
@@ -49,8 +49,15 @@ export const QUESTIONS = [
   ["SSS-SCI-13", "Science", "Farming, food and animals", "I wonder how animals live and grow, like how a small chick becomes a big hen, or how long a chicken or a goat can live."],
   ["SSS-SCI-14", "Science", "Buildings, land and planning", "I wonder how buildings, roads and bridges were planned and built so that they do not fall."],
   ["SSS-SCI-15", "Science", "Teaching sciences", "I enjoy explaining how something works to a friend until they understand it, and I feel happy when I see that they finally get it."],
-  // PASTE MARY'S NEW SCIENCE QUESTIONS HERE. Copy this shape and remove the two slashes:
-  // ["SSS-SCI-16", "Science", "Medicine and health care", "Her question goes here."],
+  ["SSS-SCI-16", "Science", "Medicine and health care", "When I am in a hospital, clinic or chemist, I like to watch what the health workers do, and I wonder how they find out what is wrong with a person."],
+  ["SSS-SCI-17", "Science", "Body and life sciences", "I wonder why children often look like their parents, and why two children from the same parents can still look different."],
+  ["SSS-SCI-18", "Science", "Computing, maths and numbers", "I like using numbers to find things out, like which footballer scores most often, or which days of the week we get light the most."],
+  ["SSS-SCI-19", "Science", "Physical sciences and earth", "I wonder why things change when they are mixed, heated or left outside, like why soap removes oil, why iron rusts, or why palm oil becomes thick when it is cold."],
+  ["SSS-SCI-20", "Science", "Farming, food and animals", "I want to know why food spoils, and how people make it last longer, like by drying fish or turning cassava into garri."],
+  ["SSS-SCI-21", "Science", "Buildings, land and planning", "When I see an empty piece of land, I imagine what could be built on it and where each part would go, like the rooms, the windows and the gate."],
+  ["SSS-SCI-22", "Science", "Buildings, land and planning", "I notice when an area is badly arranged, like when roads flood, gutters block or houses are too close together, and I think about how it could be planned better."],
+  ["SSS-SCI-23", "Science", "Teaching sciences", "When a friend does not understand something in Maths or a science subject, I look for another way to show it, like a drawing or things around us."],
+  ["SSS-SCI-24", "Science", "Teaching sciences", "I enjoy helping younger children with their school work, and I stay patient even when they get it wrong many times."],
 
   // SENIORS, COMMERCIAL: 15 questions
   ["SSS-COM-01", "Commercial", "Money, banking and accounts", "I like to discuss how money works, like how people become rich, why some businesses grow while others fail, or why money loses value."],

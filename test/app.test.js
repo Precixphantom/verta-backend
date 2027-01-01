@@ -12,6 +12,7 @@ process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot conne
 const { default: pool } = await import('../src/config/db.js');
 const { default: app } = await import('../src/app.js');
 const { QUESTIONS } = await import('../src/config/maryQuestions.js');
+const LATER = new Set(Array.from({ length: 9 }, (_, i) => `SSS-SCI-${16 + i}`)); // SSS-SCI-16 to SSS-SCI-24
 
 const memory = new PGlite();
 const query = async (text, params) => {
@@ -41,7 +42,8 @@ before(async () => {
       SELECT 'SSS', (ARRAY['Science','Commercial','Arts'])[1 + n % 3], 'OLD ' || n, n FROM generate_series(1, 24) n;
   `);
   let order = 0;
-  for (const [code, department, group, text] of QUESTIONS) await addQuestion(code, department, group, text, order += 1);
+  // Mary's last 9 Science questions are held back, so a test below can watch Science open.
+  for (const [code, department, group, text] of QUESTIONS.filter((q) => !LATER.has(q[0]))) await addQuestion(code, department, group, text, order += 1);
   server = app.listen(0);
   base = `http://127.0.0.1:${server.address().port}/api`;
 });
@@ -145,13 +147,13 @@ test('Science waits, keeps the one attempt, and opens by itself when the 9 quest
   assert.equal(sneaky.data.code, 'DEPARTMENT_NOT_READY');
   assert.equal(await locked(token), false);
 
-  const missing = ['Buildings, land and planning', 'Buildings, land and planning', 'Teaching sciences', 'Teaching sciences',
-    'Medicine and health care', 'Body and life sciences', 'Computing, maths and numbers', 'Physical sciences and earth',
-    'Farming, food and animals'];
-  for (const [i, group] of missing.entries()) await addQuestion(`SSS-SCI-${16 + i}`, 'Science', group, `Test question ${i}`, 100 + i);
+  const last = QUESTIONS.filter((q) => LATER.has(q[0]));
+  assert.equal(last.length, 9);
+  for (const [i, [code, department, group, text]] of last.entries()) await addQuestion(code, department, group, text, 100 + i);
 
   const { data } = await call('/aptitude/items', { token }); // same student, no new account needed
   assert.equal(data.count, 24);
+  assert.deepEqual(itemsOf(data).map((i) => i.item_text).sort(), QUESTIONS.filter((q) => q[1] === 'Science' && q[2]).map((q) => q[3]).sort());
   const ratings = itemsOf(data).map((i) => ({ item_id: i.id, rating: 4 }));
   assert.equal((await call('/aptitude/submit-ratings', { token, body: { ratings } })).status, 200);
   assert.equal((await call('/aptitude/result', { token })).data.groups.length, 8);
