@@ -56,7 +56,7 @@ export const codeLimiter = rateLimit({
 // because a whole school can share one internet address.
 export const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  limit: 300,
+  limit: 1000,
   message: { message: 'Too many new accounts from this network. Please try again in an hour.' },
 });
 

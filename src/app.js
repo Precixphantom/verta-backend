@@ -13,8 +13,9 @@ import teamRoutes from './routes/teamRoutes.js';
 
 const app = express();
 
-// Render sits in front of the app, so read the visitor's address from its header.
-app.set('trust proxy', 1);
+// On Render, the visitor's own address is third from the end of the list of addresses a request came through.
+// With 1, the app reads Render's inner address instead, and the whole country shares the same limits.
+app.set('trust proxy', 3);
 
 app.use(helmet());
 app.use(cors());

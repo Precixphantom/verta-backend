@@ -259,6 +259,17 @@ test('sign up refuses a fake email and hidden characters, with a message that he
   assert.equal((await call('/auth/login', { body: { email: 'a\u0000@example.com', password: 'password123' } })).status, 401);
 });
 
+test('each network has its own sign up limit on Render, and a made up address does not get round it', async () => {
+  // The list of addresses as it reaches the app on Render: the visitor, then Cloudflare, then Render's inner address.
+  const left = async (visitor) => {
+    const res = await fetch(`${base}/auth/signup`, { method: 'POST', headers: { 'X-Forwarded-For': `${visitor}, 172.71.1.1, 10.26.1.1` } });
+    return [res.headers.get('x-ratelimit-limit'), res.headers.get('x-ratelimit-remaining')];
+  };
+  assert.deepEqual(await left('102.89.1.1'), ['1000', '999']);
+  assert.deepEqual(await left('105.112.2.2'), ['1000', '999']);
+  assert.deepEqual(await left('9.9.9.9, 102.89.1.1'), ['1000', '998']);
+});
+
 test('a forgotten password: the emailed link works once, and logs every phone out', async (t) => {
   const token = await student('JSS');
   const { email } = (await call('/auth/me', { token })).data.user;
