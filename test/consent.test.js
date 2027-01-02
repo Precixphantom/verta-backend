@@ -7,13 +7,13 @@ import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
 
 process.env.JWT_SECRET = 'test-secret';
-process.env.GEMINI_API_KEY = 'not-a-real-key';
 process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot connect, on purpose
 process.env.RESET_MAIL_SECRET = 'mail-secret';
 
 const { default: pool } = await import('../src/config/db.js');
 const { default: app } = await import('../src/app.js');
 const { PHASE8_SQL } = await import('../src/config/migrate_phase8.js');
+const { PHASE9_SQL } = await import('../src/config/migrate_phase9.js');
 const { PRIVACY_VERSIONS: [privacy_version] } = await import('../src/config/privacy.js');
 const { ageFrom } = await import('../src/services/birthDate.js');
 const { deleteExpired } = await import('../src/services/deleteExpired.js');
@@ -42,6 +42,7 @@ before(async () => {
   `);
   await memory.exec(PHASE8_SQL);
   await memory.exec(PHASE8_SQL); // running it again is safe
+  await memory.exec(PHASE9_SQL);
   script = http.createServer(async (req, res) => {
     let body = '';
     for await (const part of req) body += part;

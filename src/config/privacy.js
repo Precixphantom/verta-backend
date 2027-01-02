@@ -1,7 +1,7 @@
 // Every version of the Privacy page that someone can agree to, newest first. Each one is the date written on the page.
 // When the page changes: add the new date here FIRST and put this live, then change PRIVACY_VERSION in the
 // website's src/config/settings.js. Keep the old dates, because saved permissions point to them.
-export const PRIVACY_VERSIONS = ['2027-01-01'];
+export const PRIVACY_VERSIONS = ['2027-01-02', '2027-01-01'];
 
 // The age at which a student can agree for themselves. In Nigeria, everyone under 18 is a child.
 export const ADULT_AGE = 18;

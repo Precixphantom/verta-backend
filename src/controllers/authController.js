@@ -7,6 +7,7 @@ import { mailIsReady } from '../services/mail.js';
 import { readResetToken, sendResetMail } from '../services/resetMail.js';
 import { deleteStudent } from '../services/students.js';
 import { answer, fail, transaction } from '../services/transaction.js';
+import { canUseOlu } from '../services/oluAccess.js';
 import { cleanEmail, hasHidden, isEmail } from '../services/typed.js';
 import { badCode, findCode } from './consentController.js';
 
@@ -179,7 +180,8 @@ export const getMe = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    res.status(200).json({ user: result.rows[0] });
+    // olu tells the page whether to show Olu to this student
+    res.status(200).json({ user: { ...result.rows[0], olu: await canUseOlu(req.userId) } });
 
   } catch (error) {
     console.error('getMe error:', error.message);

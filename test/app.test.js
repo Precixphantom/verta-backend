@@ -8,7 +8,6 @@ import jwt from 'jsonwebtoken';
 import { PGlite } from '@electric-sql/pglite';
 
 process.env.JWT_SECRET = 'test-secret';
-process.env.GEMINI_API_KEY = 'not-a-real-key';
 process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot connect, on purpose
 
 const { default: pool } = await import('../src/config/db.js');
@@ -175,16 +174,6 @@ test('broken requests get a clear answer, never a server error', async () => {
   assert.equal((await call('/aptitude/submit-ratings', { token, raw: '' })).status, 400);
 });
 
-test('Olu needs a login, a real message, a short message, and stops at the daily limit', async () => {
-  assert.equal((await call('/chat', { body: { message: 'Hi' } })).status, 401);
-  const token = await student('JSS');
-  assert.equal((await call('/chat', { token, raw: '' })).status, 400);
-  assert.equal((await call('/chat', { token, body: { message: 'a'.repeat(501) } })).status, 400);
-  for (let i = 0; i < 18; i += 1) await call('/chat', { token, body: {} });
-  assert.equal((await call('/chat', { token, body: {} })).status, 429);
-  assert.equal((await call('/chat', { token: await student('JSS'), body: {} })).status, 400); // another student is not affected
-});
-
 test('a student can change their own name, and nothing else through that route', async () => {
   const token = await student('JSS');
   const other = await student('JSS');
@@ -339,42 +328,19 @@ test('the reset email says the same in both versions, and never repeats an odd n
   }
 });
 
-test('salary figures stay hidden, from the course page and from Olu, until they have a source', async (t) => {
+test('salary figures stay hidden on the course page until they have a source', async (t) => {
   await memory.exec(`
-    ALTER TABLE courses ADD COLUMN salary_range TEXT, ADD COLUMN usd_salary_range TEXT, ADD COLUMN jamb_combination TEXT,
-      ADD COLUMN olevel_requirements TEXT, ADD COLUMN career_paths TEXT, ADD COLUMN industry_verticals TEXT;
-    CREATE TABLE universities (id INT, name TEXT, state TEXT, type TEXT);
-    CREATE TABLE course_university (course_id INT, university_id INT, is_offered BOOLEAN, aggregate_cutoff NUMERIC, cutoff_session TEXT,
-      cutoff_status TEXT, cutoff_updated_at TIMESTAMP, duration_years INT, localized_course_name TEXT);
+    ALTER TABLE courses ADD COLUMN salary_range TEXT, ADD COLUMN usd_salary_range TEXT;
     INSERT INTO courses (id, name, salary_range, usd_salary_range) VALUES (900, 'Law', 'NAIRA-FIGURE', 'DOLLAR-FIGURE');
-    INSERT INTO universities VALUES (1, 'UNILAG', 'Lagos', 'Federal');
-    INSERT INTO course_university (course_id, university_id, is_offered) VALUES (900, 1, true);
   `);
-  const token = await student('JSS');
-  const realFetch = globalThis.fetch;
-  let sentToOlu;
-  t.after(() => { globalThis.fetch = realFetch; delete process.env.SALARY_SOURCE; });
-  globalThis.fetch = (url, options) => { // stands in for Gemini, and keeps what Olu was told
-    if (!String(url).includes('generativelanguage')) return realFetch(url, options);
-    sentToOlu = options.body;
-    return Promise.resolve(Response.json({ candidates: [{ content: { parts: [{ text: 'Hello' }] } }] }));
-  };
-  const look = async () => {
-    assert.equal((await call('/chat', { token, body: { message: 'What do lawyers earn?' } })).status, 200);
-    return (await call('/courses/900')).data;
-  };
-
+  t.after(() => { delete process.env.SALARY_SOURCE; });
   for (const empty of [undefined, '  ']) {
     if (empty) process.env.SALARY_SOURCE = empty;
-    const hidden = await look();
+    const { data: hidden } = await call('/courses/900');
     assert.equal(hidden.name, 'Law');
     assert.deepEqual([hidden.salary_range, hidden.usd_salary_range, hidden.salary_source], [null, null, null]);
-    assert.ok(sentToOlu.includes('Course: Law') && sentToOlu.includes('You have no salary figures'));
-    assert.ok(!/NAIRA-FIGURE|DOLLAR-FIGURE/.test(sentToOlu));
   }
-
   process.env.SALARY_SOURCE = 'Jobberman, March 2026';
-  const shown = await look();
+  const { data: shown } = await call('/courses/900');
   assert.deepEqual([shown.salary_range, shown.salary_source], ['NAIRA-FIGURE', 'Jobberman, March 2026']);
-  assert.ok(sentToOlu.includes('NAIRA-FIGURE') && sentToOlu.includes('from this source: Jobberman, March 2026'));
 });

@@ -59,12 +59,3 @@ export const signupLimiter = rateLimit({
   limit: 1000,
   message: { message: 'Too many new accounts from this network. Please try again in an hour.' },
 });
-
-// Every Olu message costs money, so each student gets a fair share.
-// This runs after requireAuth, so req.userId is always there.
-export const chatLimiter = rateLimit({
-  windowMs: 24 * 60 * 60 * 1000, // 1 day
-  limit: 20,
-  keyGenerator: (req) => `student:${req.userId}`,
-  message: { error: 'You have reached today\u2019s message limit. Please come back tomorrow.' },
-});

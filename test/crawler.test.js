@@ -6,7 +6,6 @@ import { PGlite } from '@electric-sql/pglite';
 import jwt from 'jsonwebtoken';
 
 process.env.JWT_SECRET = 'test-secret';
-process.env.GEMINI_API_KEY = 'not-a-real-key';
 process.env.DATABASE_URL = 'postgres://nobody@127.0.0.1:1/none'; // cannot connect, on purpose
 
 const { default: pool } = await import('../src/config/db.js');
